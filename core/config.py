@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Optional, Tuple, Union
 
 RUTA_DEFAULT = Path(__file__).resolve().parent.parent / "config" / "default.json"
 MINUTOS_POR_DIA = 24 * 60
@@ -74,11 +74,35 @@ class Config:
         return replace(self, semilla=int(semilla))
 
 
-def cargar_config(ruta: Optional[Union[str, Path]] = None) -> Config:
-    """Lee un JSON de configuración; los campos ausentes toman los valores por defecto."""
-    ruta = Path(ruta) if ruta is not None else RUTA_DEFAULT
+def _fusionar(base: Dict[str, Any], nuevo: Dict[str, Any]) -> Dict[str, Any]:
+    """Fusión profunda: los objetos se combinan clave a clave; listas y valores simples se reemplazan."""
+    salida = dict(base)
+    for k, v in nuevo.items():
+        if isinstance(v, dict) and isinstance(salida.get(k), dict):
+            salida[k] = _fusionar(salida[k], v)
+        else:
+            salida[k] = v
+    return salida
+
+
+def _leer_json(ruta: Path, _vistos: Tuple[Path, ...] = ()) -> Dict[str, Any]:
+    ruta = ruta.resolve()
+    if ruta in _vistos:
+        raise ValueError(f"{ruta}: 'heredar' forma un ciclo")
     with open(ruta, "r", encoding="utf-8") as f:
         datos = json.load(f)
     if not isinstance(datos, dict):
         raise ValueError(f"{ruta}: el JSON debe ser un objeto en la raíz")
-    return Config.desde_dict(datos)
+    padre = datos.pop("heredar", None)
+    if padre is None:
+        return datos
+    # Un escenario solo declara lo que cambia respecto a otro archivo (p. ej. default.json)
+    return _fusionar(_leer_json(ruta.parent / padre, _vistos + (ruta,)), datos)
+
+
+def cargar_config(ruta: Optional[Union[str, Path]] = None) -> Config:
+    """Lee un JSON de configuración; los campos ausentes toman los valores por defecto.
+
+    Un escenario puede incluir `"heredar": "default.json"` y listar solo las diferencias.
+    """
+    return Config.desde_dict(_leer_json(Path(ruta) if ruta is not None else RUTA_DEFAULT))

@@ -1,0 +1,18 @@
+{
+  "heredar": "default.json",
+  "semilla": 7,
+  "eventos": [
+    {
+      "dia": 0, "hora": "13:00", "tipo": "nube",
+      "params": { "x": 0, "y": 250, "vx": 30, "vy": 0, "radio": 220, "opacidad": 0.85, "duracion_pasos": 12 }
+    },
+    {
+      "dia": 0, "hora": "18:00", "tipo": "pico_trafico",
+      "params": { "multiplicador": 2.0, "duracion_pasos": 8 }
+    },
+    {
+      "dia": 0, "hora": "19:00", "tipo": "falla_generador",
+      "params": { "nodo": "Gen_Solar_1", "duracion_pasos": 6 }
+    }
+  ]
+}

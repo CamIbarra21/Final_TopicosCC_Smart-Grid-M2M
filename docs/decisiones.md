@@ -54,6 +54,18 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
 2. Reputación de generadores.
 3. COP centralizado con OR-Tools (cota superior; requiere librería nueva y se consulta antes).
 
+## 11. Entorno (etapa 1)
+- **Unidades:** kW, kWh y soles (S/) por kWh; 1 paso = 15 min.
+- **Red en árbol** con la red externa como raíz (slack). El flujo de cada línea es la suma neta de su subárbol: exacto,
+  sin librerías nuevas. Limitación: no modela mallas (requeriría flujo DC); se discute en el paper.
+- **Nodo `Ciudad`:** carga base residencial con perfil horario (24 valores, interpolado). Pendiente de decidir en la etapa 2
+  si lo representa un agente comprador (recomendado: sí, por Contract-Net, como una estación) o una carga pasiva.
+- **Entorno por hook:** la plataforma invoca `hooks_inicio_de_paso` una vez por paso (sub-tick 0, antes de los agentes);
+  el entorno nunca es un agente.
+- **Percepción:** lo que decide un agente sale de `percibir_*` (con ruido); `*_real` es la física.
+- **Escenarios:** un JSON puede declarar `"heredar": "default.json"` y listar solo las diferencias (fusión profunda).
+- **Aleatoriedad:** un flujo independiente por módulo (`env.clima`, `env.movilidad`) y por agente (`core/rng.py`).
+
 ## Ajustes al plan de etapas
 - **Etapa 1 (entorno):** API de eventos `env.disparar_evento(tipo, **params)` con `nube` (posición, velocidad y sombra sobre
   paneles), `pico_trafico` (multiplica λ durante un tiempo), `falla_generador`, `cambio_tarifa`, `ruido_sensores`.

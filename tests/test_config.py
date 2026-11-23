@@ -7,8 +7,29 @@ from core.config import RUTA_DEFAULT, Config, ConfigTiempo, cargar_config
 
 
 def test_default_json_coincide_con_los_valores_por_defecto():
-    """Evita que config/default.json y el código se desincronicen."""
-    assert cargar_config(RUTA_DEFAULT) == Config()
+    """Evita que config/default.json y el código se desincronicen (semilla y tiempo)."""
+    cfg = cargar_config(RUTA_DEFAULT)
+    assert cfg.tiempo == Config().tiempo and cfg.semilla == Config().semilla
+    assert {"clima", "movilidad", "tarifas", "red", "ruido", "eventos"} <= set(cfg.extra)
+
+
+def test_heredar_fusiona_en_profundidad(tmp_path):
+    (tmp_path / "base.json").write_text(
+        json.dumps({"semilla": 1, "tiempo": {"subticks": 4}, "clima": {"a": 1, "b": 2}, "lista": [1, 2]}),
+        encoding="utf-8")
+    (tmp_path / "esc.json").write_text(
+        json.dumps({"heredar": "base.json", "semilla": 9, "clima": {"b": 3}, "lista": [7]}), encoding="utf-8")
+    cfg = cargar_config(tmp_path / "esc.json")
+    assert cfg.semilla == 9 and cfg.tiempo.subticks == 4
+    assert cfg.extra["clima"] == {"a": 1, "b": 3}   # objetos: se combinan
+    assert cfg.extra["lista"] == [7]                # listas: se reemplazan
+
+
+def test_heredar_ciclo_falla(tmp_path):
+    (tmp_path / "a.json").write_text(json.dumps({"heredar": "b.json"}), encoding="utf-8")
+    (tmp_path / "b.json").write_text(json.dumps({"heredar": "a.json"}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        cargar_config(tmp_path / "a.json")
 
 
 def test_valores_por_defecto_de_la_decision_1():

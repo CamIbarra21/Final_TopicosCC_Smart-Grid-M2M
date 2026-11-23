@@ -11,9 +11,22 @@ Se completa por etapas (Fase II del paper).
 | FlotaVEAgent | híbrida (POMDP / QMDP) | a qué estación ir | 2, 4 |
 | MonitorAgent | pasivo | nada: solo observa y mide | 2 |
 
-## E — Entorno
-Clima (irradiancia × nubosidad de Markov + ruido, viento), llegadas de VE (Poisson con picos), tarifa externa por franja,
-red con capacidades de línea y apagón; API de eventos `env.disparar_evento(...)`. Etapa 1.
+## E — Entorno (implementado en la etapa 1, paquete `env/`)
+El entorno **no es un agente**: avanza una vez por paso de mercado (hook de la plataforma, antes de los agentes) y los agentes
+solo lo **perciben**, con ruido en los sensores.
+
+| Componente | Modelo | Variables externas del enunciado |
+|---|---|---|
+| Clima (`env/clima.py`) | Irradiancia = I_max · sol(hora) · factor de nubosidad · ruido. Nubosidad = cadena de Markov {despejado, parcial, nublado}. Viento = AR(1). Curva solar lineal y eólica cúbica con arranque, nominal y corte | irradiancia intermitente |
+| Movilidad (`env/movilidad.py`) | Llegadas de VE ~ Poisson no homogénea, λ(h) = base · (1 + picos gaussianos a las 8 h y 19 h); SoC inicial ~ Beta(2; 3,5) | demanda pico de tráfico |
+| Tarifas (`env/tarifas.py`) | Red externa por franja: valle 0,35 / normal 0,60 / pico 1,10 S/kWh; venta de excedentes = 50 % | tarifas dinámicas |
+| Red (`env/red.py`) | **Árbol** radial con raíz en la red externa (nodo slack); capacidad por línea; carga base de la Ciudad con perfil horario | apagones locales, sobrecostos |
+| Eventos (`env/eventos.py`) | `nube`, `pico_trafico`, `falla_generador`, `cambio_tarifa`, `ruido_sensores`; en vivo o programados en `config/` | robustez de la demo |
+
+Unidades: kW, kWh, soles (S/) por kWh; 1 paso = 15 min (kWh = kW × 0,25). **Apagón local** = energía no servida
+(ENS) por línea saturada; **curtailment** = energía renovable recortada por exceso de generación.
+Percepción (`percibir_*`) = real · (1 + σ·ε); `σ` sube con el evento `ruido_sensores`. Las funciones `*_real` son la física
+(producción efectiva) y no deben usarse para decidir.
 
 ## I — Interacciones
 Actos de habla FIPA-ACL (`CFP`, `PROPOSE`, `ACCEPT_PROPOSAL`, `REJECT_PROPOSAL`, `INFORM`, `REQUEST`, `AGREE`, `REFUSE`,

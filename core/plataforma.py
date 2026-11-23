@@ -13,10 +13,9 @@ Adaptado de `AgentPlatform` del demo del profesor. Cambios clave:
 """
 from __future__ import annotations
 
-import zlib
 from collections import Counter, deque
 from dataclasses import replace
-from typing import Deque, Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 import numpy as np
 
@@ -24,6 +23,7 @@ from core.acl import ACLMessage, VisualEffect, VisualRadioBeam
 from core.config import Config
 from core.df import DFService
 from core.reloj import RelojSim
+from core.rng import rng_para
 
 if TYPE_CHECKING:
     from core.behaviours import BaseAgent
@@ -56,6 +56,11 @@ class AgentPlatform:
         self.registrar_traza = registrar_traza
         self.traza: List[Tuple[float, str, str, str, str, str]] = []
 
+        # El entorno (clima, demanda, red) NO es un agente: avanza con un hook al inicio de cada
+        # paso de mercado, antes de que los agentes actúen, y los agentes solo lo perciben.
+        self.hooks_inicio_de_paso: List[Callable[[RelojSim], None]] = []
+        self.entorno: Optional[Any] = None
+
         self._cola_mensajes: List[ACLMessage] = []  # enviados en este sub-tick, se entregan en el próximo
         self._en_step = False
         self._altas: List["BaseAgent"] = []
@@ -65,12 +70,8 @@ class AgentPlatform:
 
     # --- aleatoriedad reproducible --------------------------------------------------------
     def rng_para(self, nombre: str) -> np.random.Generator:
-        """Generador con semilla = (semilla global, hash estable del nombre).
-
-        Se usa crc32 y no `hash()` porque este último cambia entre ejecuciones de Python.
-        """
-        ss = np.random.SeedSequence([self.config.semilla, zlib.crc32(nombre.encode("utf-8"))])
-        return np.random.default_rng(ss)
+        """Generador con semilla = (semilla global, hash estable del nombre); ver core/rng.py."""
+        return rng_para(self.config.semilla, nombre)
 
     def nuevo_conversation_id(self, prefijo: str) -> str:
         """Identificador determinista de conversación (p. ej. 'Estacion_1-7')."""
@@ -150,6 +151,9 @@ class AgentPlatform:
             dt = self.config.tiempo.dt_subtick
         self._en_step = True
         try:
+            if self.reloj.es_inicio_de_paso:
+                for hook in self.hooks_inicio_de_paso:
+                    hook(self.reloj)
             self._entregar_mensajes()
             for agent in list(self.agents.values()):
                 if agent.alive:
