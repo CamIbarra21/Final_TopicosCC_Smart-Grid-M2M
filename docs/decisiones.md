@@ -1,0 +1,66 @@
+# Decisiones de diseño
+
+Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es ambiguo, se documenta aquí.
+
+## 1. Tiempo
+- 1 paso de mercado = **15 min simulados**; 1 episodio = 1 día = **96 pasos**.
+- Cada paso tiene **4 sub-ticks** (`dt` = 0,25 s de plataforma, 1000 ms = 1 paso) que sostienen el Contract-Net:
+  `CFP → PROPOSE/REFUSE → ACCEPT/REJECT → INFORM/FAILURE`.
+- **Por qué 15 min:** con γ = 0,99 el horizonte efectivo es 1/(1−γ) ≈ 100 pasos ≈ 1 día; con γ = 0,5 son ≈ 2 pasos
+  (30 min). Así el efecto del factor de descuento se ve en un solo día de simulación.
+- Los mensajes ACL se entregan al **inicio del siguiente sub-tick**, de modo que el resultado no depende del orden en que
+  se ejecutan los agentes (determinismo).
+
+## 2. MDP de la batería
+- S = (SoC, nivel de precio, franja). A = {cargar, descargar, mantener}.
+- El nivel de precio **no** sale de las subastas (es endógeno): el MDP usa un modelo exógeno. Ver `mdp_pomdp.md`.
+
+## 3. POMDP de la flota
+- Creencia factorizada por estación sobre la congestión {libre, media, saturada}; observación = cola reportada con ruido;
+  política QMDP.
+
+## 4. Flota de VE
+- Un `FlotaVEAgent` agregador por flota decide; los VE son entidades de su propiedad (se dibujan, no son agentes).
+
+## 5. Agentes por defecto
+- 4 generadores (3 solares + 1 eólico), 3 baterías, 3 estaciones, 3 flotas de 8 VE (24 VE) y un `MonitorAgent` pasivo.
+
+## 6. Subasta
+- FIPA-Contract-Net de sobre cerrado, una ronda por paso, **first-price**, adjudicación parcial por orden de mérito.
+  Vickrey (segundo precio) queda como opción de configuración.
+- La red externa **no es agente**: es el vendedor de último recurso; su uso cuenta como sobrecosto.
+- Cantidades y precios **se derivan del estado** de cada agente (no son aleatorios ni los ingresa el usuario):
+  - **Estación (compradora):** kWh = déficit de energía de los VE en su cola − su stock;
+    `precio_max` = tarifa externa de la franja × factor de urgencia (sube con VE en SoC crítico), con tope
+    tarifa externa + margen configurable.
+  - **Generador:** ofrece toda su producción a un precio mínimo cercano a su costo marginal (≈ 0).
+  - **Batería:** E1 usa umbrales; E2/E3 fijan el precio mínimo de venta con el **costo de oportunidad** de la política MDP
+    (vende solo si el precio supera el valor de conservar esa energía). Esto conecta la subasta con la ecuación de Bellman.
+- Tarifas, factores de urgencia y márgenes viven en `config/`.
+
+## 7. Estrategias comparadas
+- E1 reactiva (umbrales), E2 MDP con observabilidad total (oráculo), E3 híbrida POMDP + Contract-Net.
+- **Mismo mecanismo de subasta** en las tres; solo cambia la política de decisión.
+
+## 8. Configuración
+- JSON (biblioteca estándar; evita agregar PyYAML).
+
+## 9. Git y base del profesor
+- Trabajo por ramas `feature/*` desde `main`. `base/` (demos del profesor) está en `.gitignore`; solo es referencia y el
+  README da crédito al framework.
+
+## 10. Opcionales (después de la etapa 5, por prioridad)
+1. Apagón en cascada (muy visual en la demo).
+2. Reputación de generadores.
+3. COP centralizado con OR-Tools (cota superior; requiere librería nueva y se consulta antes).
+
+## Ajustes al plan de etapas
+- **Etapa 1 (entorno):** API de eventos `env.disparar_evento(tipo, **params)` con `nube` (posición, velocidad y sombra sobre
+  paneles), `pico_trafico` (multiplica λ durante un tiempo), `falla_generador`, `cambio_tarifa`, `ruido_sensores`.
+  También se programan desde la configuración (p. ej. nube a las 13:00) para reproducibilidad. Los eventos modifican el
+  **entorno**; los agentes solo lo perciben.
+- **Etapa 2b (nueva):** `feature/visual-minima`, vista 2D simple para revisar cada etapa siguiente.
+- **Etapa 6:** sprites PNG en `assets/img/` con respaldo a figuras si falta el archivo, carga única y solo dentro de
+  `graphics/` (los experimentos headless no importan PyGame). Teclas: 1/2/3 política, G/V agregar generador/VE,
+  N nube, T pico de tráfico, F falla, +/− ruido, tecla para γ, Espacio pausa, velocidad, R reinicio.
+  `assets/CREDITS.md` con fuente y licencia de cada imagen.

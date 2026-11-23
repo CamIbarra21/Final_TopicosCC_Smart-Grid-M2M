@@ -1,0 +1,19 @@
+# Material del profesor (solo referencia; se da crédito en el README)
+base/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Resultados de experimentos (datos masivos); se conserva la carpeta
+experiments/results/*
+!experiments/results/.gitkeep
+
+# Configuración local de herramientas
+.claude/settings.local.json
+.idea/
+.vscode/
