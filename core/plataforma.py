@@ -60,6 +60,10 @@ class AgentPlatform:
         # paso de mercado, antes de que los agentes actúen, y los agentes solo lo perciben.
         self.hooks_inicio_de_paso: List[Callable[[RelojSim], None]] = []
         self.entorno: Optional[Any] = None
+        # Hooks de CIERRE: se invocan al final del último sub-tick del paso, después de que todos los
+        # agentes escribieron sus medidores (la liquidación física de la red corre aquí).
+        self.hooks_fin_de_paso: List[Callable[[RelojSim], None]] = []
+        self.mercado: Optional[Any] = None  # contexto del mercado (medidores, liquidación); lo pone sim/construir
 
         self._cola_mensajes: List[ACLMessage] = []  # enviados en este sub-tick, se entregan en el próximo
         self._en_step = False
@@ -158,6 +162,9 @@ class AgentPlatform:
             for agent in list(self.agents.values()):
                 if agent.alive:
                     agent.step(dt)
+            if self.reloj.subtick == self.config.tiempo.subticks - 1:
+                for hook in self.hooks_fin_de_paso:
+                    hook(self.reloj)
         finally:
             self._en_step = False
         self._aplicar_altas_y_bajas()

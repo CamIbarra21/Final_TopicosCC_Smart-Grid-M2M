@@ -12,7 +12,7 @@
     },
     {
       "dia": 0, "hora": "19:00", "tipo": "falla_generador",
-      "params": { "nodo": "Gen_Solar_1", "duracion_pasos": 6 }
+      "params": { "nodo": "Gen_Eolico_1", "duracion_pasos": 6 }
     }
   ]
 }

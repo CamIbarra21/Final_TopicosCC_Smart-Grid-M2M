@@ -29,9 +29,18 @@ Percepción (`percibir_*`) = real · (1 + σ·ε); `σ` sube con el evento `ruid
 (producción efectiva) y no deben usarse para decidir.
 
 ## I — Interacciones
-Actos de habla FIPA-ACL (`CFP`, `PROPOSE`, `ACCEPT_PROPOSAL`, `REJECT_PROPOSAL`, `INFORM`, `REQUEST`, `AGREE`, `REFUSE`,
-`FAILURE`). Protocolos: FIPA-Contract-Net (energía), FIPA-Request (turno de carga). Etapa 2.
+Actos de habla FIPA-ACL. Detalle en `docs/protocolo_contract_net.md`.
+
+| Protocolo | Participantes | Mensajes |
+|---|---|---|
+| FIPA-Contract-Net (energía) | estación / ciudad / batería (compradores) ↔ generadores / baterías (vendedores) | `CFP → PROPOSE \| REFUSE → ACCEPT_PROPOSAL \| REJECT_PROPOSAL → INFORM \| FAILURE` |
+| FIPA-Request (turno de carga) | flota → estación | `REQUEST → AGREE \| REFUSE`; la estación avisa `INFORM carga_completada` |
+| Observación | vendedores, estaciones, flotas → Monitor | copia de `INFORM`/`FAILURE`, `carga_completada`, `demanda_perdida` |
 
 ## O — Organización
-Roles, DF para descubrir vendedores, normas (reserva mínima en hora pico, prioridad a VE con SoC crítico), apertura
-(alta y baja de agentes en caliente). Etapa 2.
+- **Roles y descubrimiento:** el DF registra los servicios `venta_energia`, `estacion_carga`, `flota_ve`, `demanda_base` y `monitor`;
+  el comprador consulta el DF en cada CFP.
+- **Normas:** la tarifa externa es el techo del precio; los VE en SoC crítico tienen prioridad en la cola y suben el `precio_max`
+  de la estación; la batería respeta una reserva (`soc_min`).
+- **Apertura:** altas y bajas en caliente (`register_agent` / `remove_agent`); un vendedor nuevo entra en la siguiente subasta.
+- **Descentralización:** ningún agente guarda referencias a otro (los tests lo verifican); el Monitor solo observa.

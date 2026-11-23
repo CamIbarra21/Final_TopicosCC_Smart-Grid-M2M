@@ -66,6 +66,22 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
 - **Escenarios:** un JSON puede declarar `"heredar": "default.json"` y listar solo las diferencias (fusión profunda).
 - **Aleatoriedad:** un flujo independiente por módulo (`env.clima`, `env.movilidad`) y por agente (`core/rng.py`).
 
+## 12. Agentes y mercado (etapa 2)
+- **Ciudad = agente comprador** inelástico: compra su carga base por Contract-Net y acepta pagar hasta la tarifa externa;
+  lo que no consigue lo importa de la red.
+- **Liquidación física por hook de fin de paso:** cada agente escribe en su *medidor* los kW propios (+ inyecta, − consume) y
+  la plataforma llama a `entorno.despachar`. La red externa (slack) cubre diferencias; su costo es el **sobrecosto**.
+  El dinero interno entre agentes lo registra el Monitor desde los INFORM/FAILURE.
+- **Precio de oferta** = `precio_min + margen_oferta·(precio_max − precio_min)`. Un generador no vende por menos de lo que le
+  pagaría la red por inyectar (costo de oportunidad), así el mercado interno cierra entre `precio_venta` y la tarifa.
+- **Estación:** la energía comprada en un paso se reparte a los VE en ese mismo paso (búfer `stock`); la compra completa se
+  registra en el medidor y lo no adjudicado lo cubre la red.
+- **Flota:** un VE libre toma cada llegada Poisson de su zona (SoC ~ Beta con el generador propio de la flota, para que las
+  llegadas del entorno no dependan de la política); sin VE libre se cuenta como demanda perdida.
+- **Políticas inyectables** (`policies/`): E1 por umbrales; E2/E3 reemplazan `PoliticaBateria`/`PoliticaFlota` sin tocar el mercado.
+- **Límites declarados:** una sola ronda por paso (lo reservado y no adjudicado se pierde); si una línea satura, la estación no
+  se entera de su ENS (el Monitor sí); no hay agentes de red.
+
 ## Ajustes al plan de etapas
 - **Etapa 1 (entorno):** API de eventos `env.disparar_evento(tipo, **params)` con `nube` (posición, velocidad y sombra sobre
   paneles), `pico_trafico` (multiplica λ durante un tiempo), `falla_generador`, `cambio_tarifa`, `ruido_sensores`.

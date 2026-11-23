@@ -225,3 +225,11 @@ def test_rayos_de_radio_solo_en_modo_visual_y_caducan(config):
     assert len(p.radio_beams) == 1 and p.radio_beams[0].performative == Performative.INFORM
     p.run_pasos(1)  # 4 sub-ticks * 0,25 s > ttl 0,85 s
     assert p.radio_beams == []
+
+
+def test_hook_de_fin_de_paso_corre_una_vez_por_paso_en_el_ultimo_subtick(config):
+    p = AgentPlatform(config)
+    vistos = []
+    p.hooks_fin_de_paso.append(lambda reloj: vistos.append((reloj.paso, reloj.subtick)))
+    p.run_pasos(3)
+    assert vistos == [(0, 3), (1, 3), (2, 3)]
