@@ -122,7 +122,8 @@ class AgentPlatform:
             self.contadores[f"msg_{msg.performative.value}"] += 1
             if self.visual:
                 self.radio_beams.append(
-                    VisualRadioBeam(emisor, rec.local_name, msg.performative, msg.content)
+                    VisualRadioBeam(emisor, rec.local_name, msg.performative, msg.content,
+                                    data=dict(msg.data), conversation_id=msg.conversation_id, t=msg.timestamp)
                 )
             if self.registrar_traza:
                 self.traza.append(

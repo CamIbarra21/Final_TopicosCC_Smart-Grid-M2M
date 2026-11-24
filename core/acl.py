@@ -90,6 +90,9 @@ class VisualRadioBeam:
     content: str
     ttl: float = 0.85
     max_ttl: float = 0.85
+    data: dict = field(default_factory=dict)   # copia de la carga útil, para mostrarla al inspeccionar el rayo
+    conversation_id: str = ""
+    t: float = 0.0                             # tiempo de simulación en que se envió
 
 
 @dataclass
