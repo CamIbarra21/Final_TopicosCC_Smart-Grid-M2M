@@ -11,9 +11,13 @@ import math
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
+import numpy as np
+
 from agents.base_energia import AgenteEnergia
 from agents.config import ConfigFlota
 from core.acl import ACLMessage, AID, PROTOCOLO_REQUEST, Performative as P
+from decision import creencia as bayes
+from env.lectura import NIVELES_CONGESTION
 from policies.base import ObsFlota, PoliticaFlota
 
 LIBRE, BUSCANDO, EN_COLA, ESPERANDO = "libre", "buscando", "en_cola", "esperando"
@@ -41,6 +45,9 @@ class FlotaVEAgent(AgenteEnergia):
             f"{cfg.nombre}-VE{i + 1}": VehiculoElectrico(f"{cfg.nombre}-VE{i + 1}", soc=cfg.soc_objetivo)
             for i in range(cfg.n_ve)}
         self.llegadas = self.atendidos = self.perdidos = 0
+        # Creencia sobre la congestión de cada estación (solo si la política usa información): se llena al consultar.
+        self.usa_informacion = bool(getattr(politica, "usa_informacion", False))
+        self.creencias: Dict[str, np.ndarray] = {}
 
     def setup(self) -> None:
         super().setup()
@@ -69,7 +76,10 @@ class FlotaVEAgent(AgenteEnergia):
         self.send(m)
 
     def _reordenar(self, ve: VehiculoElectrico) -> None:
-        ve.candidatos = self.politica.ordenar_estaciones(ObsFlota(ve.soc, self.platform.reloj.hora, self._distancias()))
+        r = self.platform.reloj
+        creencias = {e: tuple(b) for e, b in self.creencias.items()} if self.usa_informacion else None
+        ve.candidatos = self.politica.ordenar_estaciones(
+            ObsFlota(ve.soc, r.hora, self._distancias(), franja=r.franja, creencias=creencias))
         ve.idx = 0
 
     def _perder(self, motivo: str) -> None:
@@ -80,9 +90,32 @@ class FlotaVEAgent(AgenteEnergia):
         if inf.receivers:
             self.send(inf)
 
+    # --- creencia (E3) ---------------------------------------------------------------------
+    def _consultar_estaciones(self) -> None:
+        """Predice la creencia de cada estación un paso adelante (la congestión evoluciona sola) y pide un reporte.
+        La lectura llega 2 sub-ticks después y la corrige con Bayes (`al_mensaje`)."""
+        r = self.platform.reloj
+        modelo = self.politica.modelo
+        for est in self.df.search("estacion_carga"):
+            b = self.creencias.get(est.local_name)
+            self.creencias[est.local_name] = (bayes.uniforme(len(NIVELES_CONGESTION)) if b is None
+                                              else modelo.predecir(b, r.franja))
+            q = ACLMessage(P.REQUEST, content="estado_cola", protocol=PROTOCOLO_REQUEST,
+                           conversation_id=f"{self.local_name}-estado-{r.paso}")
+            q.add_receiver(AID(est.local_name))
+            self.send(q)
+
+    def entropia_media(self) -> float:
+        """Incertidumbre promedio (bits) de las creencias; 0 si la flota no usa información."""
+        if not self.creencias:
+            return 0.0
+        return float(np.mean([bayes.entropia(b) for b in self.creencias.values()]))
+
     # --- ciclo -----------------------------------------------------------------------------
     def al_inicio_de_paso(self) -> None:
         paso = self.platform.reloj.paso
+        if self.usa_informacion:
+            self._consultar_estaciones()
         # 1) VE que no consiguieron turno: reintentan o abandonan
         for ve in self.vehiculos.values():
             if ve.estado == ESPERANDO:
@@ -114,6 +147,10 @@ class FlotaVEAgent(AgenteEnergia):
                 ve.estado, ve.estacion = EN_COLA, m.sender.local_name
             else:
                 self._pedir_turno(ve)      # siguiente candidato (o ESPERANDO si ya no quedan)
+        elif m.performative == P.INFORM and m.content == "estado_cola" and self.usa_informacion:
+            est = m.sender.local_name
+            if est in self.creencias:
+                self.creencias[est] = self.politica.modelo.corregir(self.creencias[est], int(m.data["lectura"]))
         elif m.performative == P.INFORM and m.content == "carga_completada":
             ve = self.vehiculos.get(m.data["ve_id"])
             if ve is not None:
@@ -125,4 +162,6 @@ class FlotaVEAgent(AgenteEnergia):
         for v in self.vehiculos.values():
             por_estado[v.estado] = por_estado.get(v.estado, 0) + 1
         return {"nombre": self.local_name, "rol": self.rol, "vehiculos": por_estado, "llegadas": self.llegadas,
-                "atendidos": self.atendidos, "perdidos": self.perdidos}
+                "atendidos": self.atendidos, "perdidos": self.perdidos,
+                "creencias": {e: tuple(float(x) for x in b) for e, b in self.creencias.items()},
+                "entropia_media": self.entropia_media()}

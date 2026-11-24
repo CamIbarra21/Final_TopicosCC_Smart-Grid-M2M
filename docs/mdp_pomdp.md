@@ -1,6 +1,6 @@
 # Formalización MDP / POMDP (borrador)
 
-Fase II. La sección 1 (batería) está implementada en `decision/` (etapa 3); la sección 3 (flota) se completa en la etapa 4.
+Fase II. La sección 1 (batería, etapa 3) y la sección 3 (flota, etapa 4) están implementadas en `decision/`. Las cifras reales y los hallazgos están en `decisiones.md` §14 y §15.
 
 ## 1. MDP de la batería ⟨S, A, T, R, γ⟩
 
@@ -104,6 +104,8 @@ implementación de `decision/mdp.py` (Value Iteration y Policy Iteration deben c
 Actualización bayesiana: `b'(s') ∝ O(z | s') · Σ_s T(s' | s) · b(s)`.
 Entropía de la creencia: `H(b) = −Σ b(s) log₂ b(s)`. Política QMDP: `Q(b, a) = Σ_s b(s) · Q_MDP(s, a)`.
 El POMDP exacto es PSPACE-completo, por eso se usa la aproximación QMDP (ignora el valor de la información).
+
+**Implementación (etapa 4):** T es una cadena de 3 niveles con persistencia 0,7 y sesgo hacia subir en horas pico; O sale de `env/lectura.py` con σ = 0,15 (acierta con 1−σ, el error se reparte más a la lectura vecina); R de ir = −espera·costo − prob_abandono·penalización − distancia; en el MDP subyacente las acciones son {ir, esperar} (el depósito lento queda fuera). Los tests reproducen la tabla de abajo (`tests/test_creencia.py`).
 
 ### Ejemplo de actualización de creencia (una estación)
 

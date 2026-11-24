@@ -133,6 +133,32 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
 - **Limitaciones:** *price taker*; calibración con una sola configuración de red; el nivel de precio observado sale de la tarifa y no del
   precio spot de las subastas.
 
+## 15. Flota con POMDP (etapa 4, política E3)
+- **Dónde:** `decision/creencia.py` (filtro de Bayes y entropía), `decision/flota_pomdp.py` (modelo, MDP subyacente y `PoliticaFlotaPOMDP`),
+  `env/lectura.py` (matriz del sensor). Se enchufa por `PoliticaFlota.ordenar_estaciones`; la subasta y las baterías no cambian.
+- **Estado oculto y observación:** congestión de cada estación {libre, media, saturada}, calculada por la propia estación de su ocupación
+  (`congestion_real`: libre si hay puerto libre, saturada si le queda un solo lugar o ninguno, media en medio). La flota no la ve: la
+  consulta por mensaje (`REQUEST estado_cola` → `INFORM {lectura}`) y recibe una lectura **ruidosa** (`ruido.lectura_cola`, 0,15; el
+  evento `ruido_sensores` también la multiplica). El entorno solo presta el sorteo (`percibir_lectura_cola`): el estado real nunca sale de la estación.
+- **Creencia factorizada:** un vector de 3 probabilidades por estación (en vez de 3ⁿ conjuntas). Cada paso se predice con T (la congestión
+  evoluciona sola) y, cuando llega el reporte, se corrige con Bayes. Se parte de la creencia uniforme (H = 1,585 bits). La entropía media se
+  expone en `estado_publico()` para el render; el Monitor no la lee (solo observa mensajes).
+- **T paramétrica, no aprendida:** persiste con prob. 0,7 y en las horas pico de `movilidad.picos` sube de nivel con más facilidad
+  (`sesgo_pico` = 1,5). Es una limitación declarada; la calibración desde historial queda como mejora.
+- **QMDP:** por estación se resuelve con Value Iteration un MDP de (congestión, franja) con acciones {ir, esperar}; Q(b, ir) = Σ b(s)·Q_MDP(s, ir).
+  Se ordena por ese valor menos el costo de distancia. QMDP **ignora el valor de la información** (no consulta "para saber más"); el POMDP
+  exacto es PSPACE-completo.
+- **Hallazgo (no se descarta nada por defecto):** la versión del plan que descartaba las estaciones peores que esperar **empeoró** los VE perdidos
+  (en 2,5 llegadas/h: E1 41, E3 78) porque el modelo no cuenta que esperar también agota la paciencia del VE, y intentar una estación llena solo
+  cuesta un `REFUSE`. Por eso `descartar_peores` está apagado y E3 solo **reordena**.
+- **Cuándo ayuda E3:** con las estaciones iguales y tráfico parejo, E3 ≈ E1 (cada flota ya tiene una estación cercana libre). Ayuda cuando una
+  estación es más débil: en `config/escenario_congestion.json` (Est_1 con 1 puerto, 1,2 llegadas/h/zona), 3 semillas: **espera media 1,04 → 0,84
+  pasos** (−19 %) con los mismos VE perdidos. Esto es lo que la etapa 5 barrerá (ruido del sensor y γ).
+- **Costo:** E3 envía 9 consultas por paso (3 flotas × 3 estaciones) más sus respuestas: ~+50 % de mensajes en el día por defecto (3 291 → 4 990).
+  E1 no genera ninguna.
+- **Limitaciones:** T no aprendida; la flota usa una creencia por estación sin correlación entre estaciones; los parámetros de costo
+  (`espera_pasos`, `prob_abandono`) son supuestos del modelo; el VE no considera su SoC al elegir (solo orden de estaciones).
+
 ## Ajustes al plan de etapas
 - **Etapa 1 (entorno):** API de eventos `env.disparar_evento(tipo, **params)` con `nube` (posición, velocidad y sombra sobre
   paneles), `pico_trafico` (multiplica λ durante un tiempo), `falla_generador`, `cambio_tarifa`, `ruido_sensores`.

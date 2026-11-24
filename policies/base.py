@@ -7,7 +7,7 @@ que decide QUÉ ofrecer o A DÓNDE ir. Por eso las políticas viven aparte de lo
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Protocol
+from typing import Dict, List, Optional, Protocol, Tuple
 
 
 @dataclass(frozen=True)
@@ -46,9 +46,14 @@ class ObsFlota:
     soc: float
     hora: float
     distancias: Dict[str, float]   # estación -> distancia en el mapa
+    franja: int = 0                # franja de 15 min del día (0..95)
+    # estación -> creencia sobre su congestión (libre, media, saturada); solo con políticas `usa_informacion`
+    creencias: Optional[Dict[str, Tuple[float, ...]]] = None
 
 
 class PoliticaFlota(Protocol):
+    """Opcional: `usa_informacion = True` hace que la flota consulte a las estaciones y mantenga creencias (E3)."""
+
     def ordenar_estaciones(self, obs: ObsFlota) -> List[str]:
         """Estaciones en orden de preferencia; la flota prueba la primera y pasa a la siguiente si hay REFUSE."""
         ...

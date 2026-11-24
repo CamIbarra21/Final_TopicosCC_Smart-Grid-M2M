@@ -20,6 +20,7 @@ from core.reloj import RelojSim
 from core.rng import rng_para as _rng_para
 from env._cfg import numero, seccion, validar_claves
 from env.clima import Clima, ConfigClima
+from env.lectura import LECTURAS, matriz_observacion
 from env.eventos import Evento, EventoProgramado, Nube, factor_sombra, validar_evento
 from env.movilidad import ConfigMovilidad, Movilidad
 from env.red import ConfigRed, Red, ResultadoRed
@@ -38,12 +39,14 @@ class ConfigRuido:
 
     irradiancia_rel: float   # σ relativa de la lectura de irradiancia
     viento_ms: float         # σ absoluta de la lectura de viento
+    lectura_cola: float = 0.15   # prob. de error del reporte de congestión de una estación (σ del sensor de cola)
 
     @classmethod
     def desde_dict(cls, d: Dict[str, Any]) -> "ConfigRuido":
-        validar_claves(d, ["irradiancia_rel", "viento_ms"], [], "ruido")
+        validar_claves(d, ["irradiancia_rel", "viento_ms"], ["lectura_cola"], "ruido")
         return cls(numero(d["irradiancia_rel"], "ruido.irradiancia_rel", minimo=0.0),
-                   numero(d["viento_ms"], "ruido.viento_ms", minimo=0.0))
+                   numero(d["viento_ms"], "ruido.viento_ms", minimo=0.0),
+                   numero(d.get("lectura_cola", 0.15), "ruido.lectura_cola", minimo=0.0, maximo=1.0))
 
 
 @dataclass(frozen=True)
@@ -215,6 +218,12 @@ class Entorno:
     def percibir_viento(self, rng: np.random.Generator) -> float:
         sigma = self.cfg.ruido.viento_ms * self.mult_ruido()
         return max(0.0, self.viento_real() + sigma * float(rng.standard_normal()))
+
+    def percibir_lectura_cola(self, nivel_real: int, rng: np.random.Generator) -> int:
+        """Reporte ruidoso de la congestión de una estación: índice de lectura sorteado de O[nivel_real] con
+        σ = σ_config · multiplicador de ruido (el evento `ruido_sensores` también lo afecta)."""
+        sigma = min(1.0, self.cfg.ruido.lectura_cola * self.mult_ruido())
+        return int(rng.choice(len(LECTURAS), p=matriz_observacion(sigma)[nivel_real]))
 
     def tarifa_actual(self) -> Tarifa:
         """La tarifa externa es información pública (sin ruido)."""

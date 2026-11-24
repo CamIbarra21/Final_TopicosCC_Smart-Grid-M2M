@@ -20,8 +20,10 @@ from agents.monitor import MonitorAgent
 from core.config import Config
 from core.plataforma import AgentPlatform
 from decision.bateria_mdp import ConfigMDPBateria, PoliticaBateriaMDP
+from decision.flota_pomdp import ConfigPOMDPFlota, PoliticaFlotaPOMDP
 from env._cfg import seccion
 from env.entorno import Entorno
+from env.movilidad import ConfigMovilidad
 from env.tarifas import ConfigTarifas
 from market.config import ConfigMercado
 from market.liquidacion import ContextoMercado
@@ -86,9 +88,25 @@ def politica_de_bateria(config: Config, nombre: str, gamma: Optional[float] = No
     raise ValueError(f"política de batería desconocida {nombre!r} (use 'E1' o 'E2')")
 
 
+def politica_de_flota(config: Config, nombre: str, ruido_sensor: Optional[float] = None,
+                      gamma: Optional[float] = None) -> PoliticaFlota:
+    """E1 = estación más cercana; E3 = POMDP (creencia bayesiana + QMDP). `ruido_sensor` es lo que la flota ASUME."""
+    if nombre == "E1":
+        return PoliticaFlotaCercania()
+    if nombre == "E3":
+        cfg = ConfigPOMDPFlota.desde_dict(seccion(config.extra, "politica_pomdp"))
+        cambios = {k: v for k, v in (("ruido_sensor", ruido_sensor), ("gamma", gamma)) if v is not None}
+        if cambios:
+            cfg = cfg.con(**cambios)
+        return PoliticaFlotaPOMDP(cfg, ConfigMovilidad.desde_dict(seccion(config.extra, "movilidad")),
+                                  config.tiempo.minutos_por_paso)
+    raise ValueError(f"política de flota desconocida {nombre!r} (use 'E1' o 'E3')")
+
+
 def construir_sistema(config: Config, *, politica_bateria: Union[None, str, PoliticaBateria] = None,
                       gamma: Optional[float] = None,
-                      politica_flota: Optional[PoliticaFlota] = None, omitir: Iterable[str] = (),
+                      politica_flota: Union[None, str, PoliticaFlota] = None, ruido_sensor: Optional[float] = None,
+                      gamma_flota: Optional[float] = None, omitir: Iterable[str] = (),
                       visual: bool = False, registrar_traza: bool = False) -> Sistema:
     """Crea y registra todo. `omitir` deja fuera agentes por nombre (para agregarlos en caliente después)."""
     extra = config.extra
@@ -108,7 +126,10 @@ def construir_sistema(config: Config, *, politica_bateria: Union[None, str, Poli
         pol_b = politica_de_bateria(config, politica_bateria or "E1", gamma)
     else:
         pol_b = politica_bateria
-    pol_f = politica_flota or PoliticaFlotaCercania()
+    if politica_flota is None or isinstance(politica_flota, str):
+        pol_f = politica_de_flota(config, politica_flota or "E1", ruido_sensor, gamma_flota)
+    else:
+        pol_f = politica_flota
     for a in crear_agentes(cfg_agentes, pol_b, pol_f, omitir):
         plataforma.register_agent(a)
     return Sistema(config, plataforma, entorno, mercado, monitor)

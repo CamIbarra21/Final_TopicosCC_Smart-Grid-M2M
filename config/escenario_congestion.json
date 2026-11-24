@@ -1,0 +1,12 @@
+{
+  "heredar": "default.json",
+  "semilla": 11,
+  "movilidad": { "lambda_base_por_hora": 1.2 },
+  "agentes": {
+    "estaciones": [
+      { "nombre": "Est_1", "puertos": 1, "kw_por_puerto": 50, "stock_max_kwh": 150, "max_cola": 3 },
+      { "nombre": "Est_2", "puertos": 3, "kw_por_puerto": 50, "stock_max_kwh": 150, "max_cola": 6 },
+      { "nombre": "Est_3", "puertos": 3, "kw_por_puerto": 50, "stock_max_kwh": 150, "max_cola": 6 }
+    ]
+  }
+}

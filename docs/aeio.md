@@ -35,6 +35,7 @@ Actos de habla FIPA-ACL. Detalle en `docs/protocolo_contract_net.md`.
 |---|---|---|
 | FIPA-Contract-Net (energía) | estación / ciudad / batería (compradores) ↔ generadores / baterías (vendedores) | `CFP → PROPOSE \| REFUSE → ACCEPT_PROPOSAL \| REJECT_PROPOSAL → INFORM \| FAILURE` |
 | FIPA-Request (turno de carga) | flota → estación | `REQUEST → AGREE \| REFUSE`; la estación avisa `INFORM carga_completada` |
+| Consulta de congestión (solo E3) | flota → estación | `REQUEST estado_cola → INFORM {lectura}`: lectura ruidosa {corta, media, larga} del estado real de la cola (σ = `ruido.lectura_cola`) |
 | Observación | vendedores, estaciones, flotas → Monitor | copia de `INFORM`/`FAILURE`, `carga_completada`, `demanda_perdida` |
 
 ## O — Organización

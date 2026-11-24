@@ -204,6 +204,7 @@ def main(argv: Optional[list] = None) -> None:
     ap.add_argument("--config", default=str(RUTA_DEFAULT))
     ap.add_argument("--semilla", type=int, default=None)
     ap.add_argument("--politica", choices=["E1", "E2"], default="E1", help="política de las baterías")
+    ap.add_argument("--politica-flota", choices=["E1", "E3"], default="E1", help="política de las flotas de VE")
     ap.add_argument("--gamma", type=float, default=None, help="γ del MDP (solo E2)")
     ap.add_argument("--velocidad", type=float, default=1.0, help="uno de " + ", ".join(f"{v:g}" for v in VELOCIDADES))
     ap.add_argument("--segundos-por-paso", type=float, default=None,
@@ -219,10 +220,11 @@ def main(argv: Optional[list] = None) -> None:
     config = cargar_config(Path(a.config))
     if a.semilla is not None:
         config = config.con_semilla(a.semilla)
-    sistema = construir_sistema(config, visual=True, politica_bateria=a.politica, gamma=a.gamma)
+    sistema = construir_sistema(config, visual=True, politica_bateria=a.politica, gamma=a.gamma,
+                                politica_flota=a.politica_flota)
     sistema.run_pasos(a.saltar_pasos)
     visor = Visor(sistema, velocidad=a.velocidad, segundos_por_paso=a.segundos_por_paso,
-                  politica="E1 reactiva" if a.politica == "E1" else f"E2 MDP")
+                  politica=("E1 reactiva" if a.politica == "E1" else "E2 MDP") + (" + flota E3 POMDP" if a.politica_flota == "E3" else ""))
     visor.ejecutar(max_frames=a.max_frames, dt_fijo=(1 / 30 if a.dummy else None), captura=a.captura)
 
 

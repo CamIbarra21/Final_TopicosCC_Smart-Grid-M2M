@@ -116,8 +116,23 @@ class EstacionCargaAgent(AgenteEnergia):
             self.send(inf)
 
     # --- FIPA-Request: el VE pide turno -------------------------------------------------------
+    def congestion_real(self) -> int:
+        """Nivel REAL de congestión (0 libre, 1 media, 2 saturada) según su propia ocupación. Es estado propio:
+        los demás solo lo conocen por el reporte ruidoso de `al_mensaje`."""
+        n = len(self._atendiendo())
+        if n < self.cfg.puertos:
+            return 0
+        return 2 if n >= self.cfg.max_cola - 1 else 1
+
     def al_mensaje(self, m: ACLMessage) -> None:
         if m.performative != P.REQUEST or m.protocol != PROTOCOLO_REQUEST:
+            return
+        if m.content == "estado_cola":
+            # Consulta de una flota con política POMDP: se responde con una lectura RUIDOSA (sensor imperfecto).
+            rep = m.create_reply(P.INFORM)
+            rep.content = "estado_cola"
+            rep.data = {"lectura": self.entorno.percibir_lectura_cola(self.congestion_real(), self.rng)}
+            self.send(rep)
             return
         if len(self._atendiendo()) >= self.cfg.max_cola:
             rep = m.create_reply(P.REFUSE)
