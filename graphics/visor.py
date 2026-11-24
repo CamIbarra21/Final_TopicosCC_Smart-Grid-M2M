@@ -6,7 +6,8 @@ Visor 2D mínimo (etapa 2b): ventana PyGame que avanza la simulación y la dibuj
     python -m graphics.visor --dummy --saltar-pasos 54 --max-frames 5 --captura salida.png   # sin ventana
 
 Controles: Espacio pausa · ↑/+ y ↓/- velocidad · →/S avanza un sub-tick en pausa · B rayos · Esc/Q salir.
-Ritmo base: 1 paso de mercado = 1 s de reloj real (4 sub-ticks por segundo); la velocidad lo multiplica.
+Ritmo base: 1 paso de mercado (15 min simulados) cada 2 s de reloj real; se cambia con `visual.segundos_por_paso` en la
+configuración o `--segundos-por-paso`, y en vivo con la velocidad (multiplica el ritmo base).
 """
 from __future__ import annotations
 
@@ -23,17 +24,29 @@ from graphics.escena import (FONDO, Vista, dibujar_nodos, dibujar_nubes, dibujar
 from graphics.hud import Acumulados, dibujar_consola, dibujar_hud
 from sim.construir import Sistema, construir_sistema
 
-VELOCIDADES: List[float] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
+VELOCIDADES: List[float] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
+SEGUNDOS_POR_PASO_DEFECTO = 2.0    # 15 min simulados cada 2 s reales a velocidad x1
 MAX_SUBTICKS_POR_FRAME = 64     # evita congelar la ventana a velocidades altas
 ALTO_HUD, ALTO_CONSOLA = 84, 110
 AYUDA = "Espacio: pausa   Arriba/Abajo o +/-: velocidad   Der/S: un sub-tick (en pausa)   B: rayos   Esc/Q: salir"
 
 
+def leer_segundos_por_paso(config: Any, explicito: Optional[float] = None) -> float:
+    """Segundos reales por paso a velocidad x1: argumento > sección `visual` de la config > valor por defecto."""
+    valor = explicito if explicito is not None else config.extra.get("visual", {}).get(
+        "segundos_por_paso", SEGUNDOS_POR_PASO_DEFECTO)
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not 0.05 <= valor <= 120:
+        raise ValueError(f"segundos_por_paso debe ser un número entre 0,05 y 120, se recibió {valor!r}")
+    return float(valor)
+
+
 class Visor:
-    def __init__(self, sistema: Sistema, ancho: int = 1280, alto: int = 820, velocidad: float = 1.0) -> None:
+    def __init__(self, sistema: Sistema, ancho: int = 1280, alto: int = 820, velocidad: float = 1.0,
+                 segundos_por_paso: Optional[float] = None) -> None:
         if not sistema.plataforma.visual:
             raise ValueError("el sistema debe construirse con visual=True para guardar los rayos de radio")
         self.sistema = sistema
+        self.segundos_por_paso = leer_segundos_por_paso(sistema.config, segundos_por_paso)
         pygame.init()
         self.pantalla = pygame.display.set_mode((ancho, alto))
         pygame.display.set_caption("Smart Grid M2M — microrred")
@@ -82,7 +95,8 @@ class Visor:
         """Avanza la simulación lo que corresponde a `dt_real` segundos de reloj real. Devuelve los sub-ticks dados."""
         if self.pausado:
             return 0
-        subticks_por_s = self.sistema.config.tiempo.subticks      # 1 paso = 1 s de reloj real a velocidad x1
+        # a velocidad x1 un paso (todos sus sub-ticks) dura `segundos_por_paso` de reloj real
+        subticks_por_s = self.sistema.config.tiempo.subticks / self.segundos_por_paso
         self._acum_subticks += dt_real * subticks_por_s * self.velocidad
         n = min(int(self._acum_subticks), MAX_SUBTICKS_POR_FRAME)
         self._acum_subticks = 0.0 if n == MAX_SUBTICKS_POR_FRAME else self._acum_subticks - n
@@ -104,7 +118,7 @@ class Visor:
             dibujar_rayos(self.pantalla, posiciones, p.radio_beams)
         ultima = liq.registro[-1] if liq.registro else {}
         dibujar_hud(self.pantalla, self.fuente, self.fuente_grande, self.rect_hud, p.reloj, ent.estado(), ultima,
-                    self._acumulados, self.velocidad, self.pausado)
+                    self._acumulados, self.velocidad, self.pausado, self.segundos_por_paso / self.velocidad)
         dibujar_consola(self.pantalla, self.fuente, self.rect_consola, list(p.console_logs), AYUDA)
         pygame.display.flip()
 
@@ -137,6 +151,8 @@ def main(argv: Optional[list] = None) -> None:
     ap.add_argument("--config", default=str(RUTA_DEFAULT))
     ap.add_argument("--semilla", type=int, default=None)
     ap.add_argument("--velocidad", type=float, default=1.0, help="uno de " + ", ".join(f"{v:g}" for v in VELOCIDADES))
+    ap.add_argument("--segundos-por-paso", type=float, default=None,
+                    help=f"segundos reales por paso de 15 min a velocidad x1 (defecto: config o {SEGUNDOS_POR_PASO_DEFECTO:g})")
     ap.add_argument("--saltar-pasos", type=int, default=0, help="avanza N pasos antes de abrir (útil para capturas)")
     ap.add_argument("--max-frames", type=int, default=None)
     ap.add_argument("--captura", default=None, help="guarda un PNG del último fotograma")
@@ -150,7 +166,7 @@ def main(argv: Optional[list] = None) -> None:
         config = config.con_semilla(a.semilla)
     sistema = construir_sistema(config, visual=True)
     sistema.run_pasos(a.saltar_pasos)
-    visor = Visor(sistema, velocidad=a.velocidad)
+    visor = Visor(sistema, velocidad=a.velocidad, segundos_por_paso=a.segundos_por_paso)
     visor.ejecutar(max_frames=a.max_frames, dt_fijo=(1 / 30 if a.dummy else None), captura=a.captura)
 
 

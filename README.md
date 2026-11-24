@@ -34,6 +34,7 @@ python -m sim.episodio --config config/escenario_nube_13h.json --csv salida.csv
 ```bash
 python -m graphics.visor                                      # microrred por defecto
 python -m graphics.visor --config config/escenario_nube_13h.json --velocidad 4
+python -m graphics.visor --segundos-por-paso 5                # más lento (defecto: 15 min simulados cada 2 s)
 ```
 
 Controles: `Espacio` pausa · `↑`/`↓` o `+`/`-` velocidad · `→` o `S` un sub-tick (en pausa) · `B` rayos de radio · `Esc`/`Q` salir.

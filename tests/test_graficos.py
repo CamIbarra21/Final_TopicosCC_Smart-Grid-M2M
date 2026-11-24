@@ -13,7 +13,7 @@ pygame = pytest.importorskip("pygame")
 
 from core.config import RUTA_DEFAULT, cargar_config  # noqa: E402
 from graphics.escena import Vista  # noqa: E402
-from graphics.visor import VELOCIDADES, Visor, main  # noqa: E402
+from graphics.visor import SEGUNDOS_POR_PASO_DEFECTO, VELOCIDADES, Visor, leer_segundos_por_paso, main  # noqa: E402
 from sim.construir import construir_sistema  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -37,17 +37,50 @@ def test_el_visor_exige_un_sistema_visual():
 
 
 def test_corre_fotogramas_y_avanza_el_reloj(visor):
-    n = visor.ejecutar(max_frames=30, dt_fijo=1 / 30)
-    assert n == 30
-    assert 3 <= visor.sistema.plataforma.reloj.n_subticks <= 4          # 30 fotogramas a 1/30 s = 1 s real = 1 paso
+    n = visor.ejecutar(max_frames=60, dt_fijo=1 / 30)       # 2 s reales a x1 = un paso de 15 min
+    assert n == 60
+    assert 3 <= visor.sistema.plataforma.reloj.n_subticks <= 4
+
+
+def test_por_defecto_un_paso_de_15_min_dura_2_segundos_reales(visor):
+    assert visor.segundos_por_paso == 2.0 == SEGUNDOS_POR_PASO_DEFECTO
+    visor.avanzar(1.0)                                  # 1 s real = medio paso = 2 sub-ticks
+    assert visor.sistema.plataforma.reloj.n_subticks == 2
+    visor.avanzar(1.0)
+    assert visor.sistema.plataforma.reloj.paso == 1     # a los 2 s se completa un paso
 
 
 def test_velocidad_multiplica_el_ritmo(visor):
-    visor.avanzar(1.0)                                  # x1: 1 paso = 4 sub-ticks por segundo
+    visor.avanzar(2.0)                                  # x1: 4 sub-ticks en 2 s
     assert visor.sistema.plataforma.reloj.n_subticks == 4
     tecla(visor, pygame.K_UP)                           # x2
-    visor.avanzar(1.0)
+    visor.avanzar(2.0)
     assert visor.sistema.plataforma.reloj.n_subticks == 4 + 8
+    tecla(visor, pygame.K_DOWN)
+    tecla(visor, pygame.K_DOWN)                         # x0,5: mas lento
+    visor.avanzar(2.0)
+    assert visor.sistema.plataforma.reloj.n_subticks == 12 + 2
+
+
+def test_segundos_por_paso_se_puede_cambiar_por_argumento_y_por_config():
+    cfg = cargar_config(RUTA_DEFAULT)
+    assert leer_segundos_por_paso(cfg) == 2.0
+    assert leer_segundos_por_paso(cfg, 0.5) == 0.5      # el argumento manda
+    cfg2 = cfg.__class__(semilla=cfg.semilla, tiempo=cfg.tiempo, extra={**cfg.extra, "visual": {"segundos_por_paso": 5}})
+    assert leer_segundos_por_paso(cfg2) == 5.0
+    sin_seccion = cfg.__class__(semilla=cfg.semilla, tiempo=cfg.tiempo,
+                                extra={k: v for k, v in cfg.extra.items() if k != "visual"})
+    assert leer_segundos_por_paso(sin_seccion) == SEGUNDOS_POR_PASO_DEFECTO
+    for malo in (0, -1, 500, "2", True):
+        with pytest.raises(ValueError, match="segundos_por_paso"):
+            leer_segundos_por_paso(cfg, malo)
+
+
+def test_visor_con_ritmo_propio_cuenta_mas_rapido():
+    v = Visor(construir_sistema(cargar_config(RUTA_DEFAULT), visual=True), segundos_por_paso=0.5)
+    v.avanzar(0.5)
+    assert v.sistema.plataforma.reloj.paso == 1
+    pygame.quit()
 
 
 def test_la_velocidad_se_mantiene_dentro_de_los_limites(visor):
@@ -64,7 +97,7 @@ def test_pausa_detiene_el_reloj_y_espacio_alterna(visor):
     assert visor.pausado
     assert visor.avanzar(5.0) == 0 and visor.sistema.plataforma.reloj.n_subticks == 0
     tecla(visor, pygame.K_SPACE)
-    assert not visor.pausado and visor.avanzar(1.0) == 4
+    assert not visor.pausado and visor.avanzar(2.0) == 4
 
 
 def test_flecha_derecha_avanza_exactamente_un_subtick_solo_en_pausa(visor):
@@ -90,7 +123,7 @@ def test_teclas_de_salida_y_rayos(visor):
 
 def test_dibuja_mapa_hud_y_rayos_sin_errores_en_un_dia_completo(visor):
     for _ in range(96):
-        visor.avanzar(1.0)
+        visor.avanzar(2.0)
         visor.dibujar()
     assert visor._acumulados.pasos_liquidados == 96
 

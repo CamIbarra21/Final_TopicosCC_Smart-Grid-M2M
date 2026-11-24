@@ -31,7 +31,7 @@ class Acumulados:
 
 def dibujar_hud(pantalla: pygame.Surface, fuente: pygame.font.Font, fuente_grande: pygame.font.Font,
                 rect: pygame.Rect, reloj: Any, estado: Any, ultima: Dict[str, Any], acum: Acumulados,
-                velocidad: float, pausado: bool, politica: str = "E1 reactiva") -> None:
+                velocidad: float, pausado: bool, segundos_por_paso: float, politica: str = "E1 reactiva") -> None:
     pygame.draw.rect(pantalla, (24, 30, 42), rect)
     pygame.draw.line(pantalla, GRIS, rect.bottomleft, rect.bottomright, 1)
     x, y = rect.x + 14, rect.y + 8
@@ -40,7 +40,9 @@ def dibujar_hud(pantalla: pygame.Surface, fuente: pygame.font.Font, fuente_grand
     texto(pantalla, fuente_grande, f"Día {reloj.dia + 1}  {reloj.hora_str()}", (x, y), BLANCO)
     texto(pantalla, fuente, f"paso {reloj.paso}   política: {politica}", (x, y + 28), GRIS)
     estado_vel = "PAUSA" if pausado else f"x{velocidad:g}"
-    texto(pantalla, fuente, f"velocidad {estado_vel}", (x, y + 46), AMARILLO if pausado else CELESTE)
+    minutos = reloj.cfg.minutos_por_paso
+    texto(pantalla, fuente, f"velocidad {estado_vel}   ({minutos} min cada {segundos_por_paso:.2g} s)", (x, y + 46),
+          AMARILLO if pausado else CELESTE)
 
     # Columna 2: tarifa y clima
     t = estado.tarifa

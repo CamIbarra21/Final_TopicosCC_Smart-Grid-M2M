@@ -85,8 +85,10 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
 ## 13. Visual mínima (etapa 2b)
 - **Render solo lectura:** `graphics/` es el único paquete con PyGame y lee `estado_publico()` de cada agente, `entorno.estado()`,
   los rayos de radio y la liquidación; un test verifica que dibujar no cambia las métricas.
-- **Ritmo:** a velocidad x1, 1 paso de mercado = 1 s de reloj real (4 sub-ticks/s); la velocidad (x0,5 … x32) lo multiplica, con tope de
-  64 sub-ticks por fotograma. Los rayos envejecen con el tiempo de simulación, no con el real (en pausa se quedan visibles).
+- **Ritmo (ajustable):** por defecto 1 paso de mercado (15 min simulados) cada **2 s** de reloj real. Se cambia en `visual.segundos_por_paso`
+  del JSON o con `--segundos-por-paso`, y en vivo con la velocidad (x0,25 … x32, multiplica el ritmo base; con tope de 64 sub-ticks por
+  fotograma). El HUD muestra el ritmo efectivo. Es solo ritmo de visualización: no cambia `tiempo` ni los resultados de la simulación.
+  Los rayos envejecen con el tiempo de simulación (en pausa se quedan visibles).
 - **Controles de 2b:** Espacio, Arriba/Abajo (o +/-), Der/S (un sub-tick en pausa), B (rayos), Esc/Q. El resto va en la etapa 6.
 - **Lectura del mapa:** estación `c+q` = VE cargando + en cola; batería con borde verde = vende, azul = compra; línea roja = saturada;
   rayos: azul CFP, amarillo PROPOSE, verde ACCEPT, rojo REJECT/FAILURE, gris INFORM (los REFUSE y las copias al Monitor no se dibujan).

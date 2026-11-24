@@ -86,6 +86,9 @@
                  110, 110, 108, 110, 120, 145, 185, 200, 190, 150, 100, 75]
     }
   },
+  "visual": {
+    "segundos_por_paso": 2.0
+  },
   "mercado": {
     "modo_subasta": "first_price",
     "kwh_minimo": 0.1,
