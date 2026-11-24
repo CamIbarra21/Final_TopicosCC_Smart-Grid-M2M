@@ -94,6 +94,8 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
   fotograma). El HUD muestra el ritmo efectivo. Es solo ritmo de visualización: no cambia `tiempo` ni los resultados de la simulación.
   Los rayos envejecen con el tiempo de simulación (en pausa se quedan visibles).
 - **Controles de 2b:** Espacio o botón PAUSA/SEGUIR, Arriba/Abajo (o +/-), Der/S (un sub-tick en pausa), B (rayos), Esc/Q. El resto va en la etapa 6.
+- **Ventana y leyenda:** tamaño por defecto 1280x700 (recortado a ~85 % del alto del escritorio, mínimo 1180 de ancho para que quepa el HUD).
+  Una leyenda en el mapa distingue la **línea gruesa** (red eléctrica; color = % de uso del último paso) de la **línea fina con bolita** (mensaje ACL).
 - **Inspección de mensajes:** al pasar el ratón sobre una bolita se muestra su contenido (performativa, emisor → receptor, kWh y precios,
   conversación, tiempo). Un clic **pausa y fija** el cuadro (aro blanco sobre la bolita); clic en un espacio vacío lo cierra. Para esto
   `VisualRadioBeam` guarda una copia de `data`, `conversation_id` y el tiempo de envío (solo si la plataforma es visual).

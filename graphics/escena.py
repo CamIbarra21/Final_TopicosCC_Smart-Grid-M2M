@@ -191,15 +191,27 @@ def dibujar_nodos(pantalla, fuente, vista: Vista, red: Any, agentes: Mapping[str
     return posiciones
 
 
+def dibujar_leyenda(pantalla: pygame.Surface, fuente: pygame.font.Font, pos: Tuple[int, int]) -> None:
+    """Qué es cada tipo de línea del mapa (la red eléctrica vs. los mensajes)."""
+    x, y = pos
+    pygame.draw.line(pantalla, AMARILLO, (x, y + 7), (x + 26, y + 7), 5)
+    texto(pantalla, fuente, "red eléctrica (color = % de uso: gris < 70 %, amarillo, rojo = al límite)", (x + 34, y), GRIS)
+    pygame.draw.line(pantalla, AZUL, (x, y + 25), (x + 26, y + 25), 1)
+    pygame.draw.circle(pantalla, AZUL, (x + 13, y + 25), 4)
+    texto(pantalla, fuente, "mensaje entre agentes (pasa el ratón sobre la bolita)", (x + 34, y + 18), GRIS)
+
+
 # --- rayos de radio --------------------------------------------------------------------------------------
 def dibujar_rayos(pantalla: pygame.Surface, posiciones: Mapping[str, Tuple[int, int]], rayos: Sequence[Any],
-                  ocultos: Iterable[Performative] = (Performative.REFUSE,)) -> int:
+                  ocultos: Iterable[Performative] = (Performative.REFUSE,),
+                  resaltado: Optional[Any] = None) -> List[Tuple[Tuple[int, int], Any]]:
     """Cada mensaje es un rayo del emisor al receptor con un punto que viaja; se desvanece con su ttl.
 
-    Devuelve cuántos rayos dibujó. Se omiten los que no tienen posición (p. ej. copias al Monitor).
+    Devuelve [(posición de la bolita, rayo)] de lo dibujado, para poder inspeccionarlo con el ratón. Se omiten
+    los que no tienen posición (p. ej. copias al Monitor). `resaltado` dibuja un aro alrededor de esa bolita.
     """
     ocultos = set(ocultos)
-    n = 0
+    puntos: List[Tuple[Tuple[int, int], Any]] = []
     for b in rayos:
         if b.performative in ocultos:
             continue
@@ -210,6 +222,9 @@ def dibujar_rayos(pantalla: pygame.Surface, posiciones: Mapping[str, Tuple[int, 
         vida = max(0.0, min(1.0, b.ttl / b.max_ttl))
         pygame.draw.line(pantalla, _mezclar(FONDO, color, 0.25 + 0.55 * vida), a, c, 1)
         t = 1.0 - vida
-        pygame.draw.circle(pantalla, color, (int(a[0] + (c[0] - a[0]) * t), int(a[1] + (c[1] - a[1]) * t)), 4)
-        n += 1
-    return n
+        p = (int(a[0] + (c[0] - a[0]) * t), int(a[1] + (c[1] - a[1]) * t))
+        pygame.draw.circle(pantalla, color, p, 4)
+        if resaltado is b:
+            pygame.draw.circle(pantalla, BLANCO, p, 9, 2)
+        puntos.append((p, b))
+    return puntos

@@ -5,7 +5,7 @@ Visor 2D mínimo (etapa 2b): ventana PyGame que avanza la simulación y la dibuj
     python -m graphics.visor --config config/escenario_nube_13h.json --velocidad 4
     python -m graphics.visor --dummy --saltar-pasos 54 --max-frames 5 --captura salida.png   # sin ventana
 
-Controles: Espacio pausa · ↑/+ y ↓/- velocidad · →/S avanza un sub-tick en pausa · B rayos · Esc/Q salir.
+Controles: Espacio o botón PAUSA · ratón sobre una bolita = info · clic en bolita = pausa y fija el cuadro · ↑/+ y ↓/- velocidad · →/S avanza un sub-tick en pausa · B rayos · Esc/Q salir.
 Ritmo base: 1 paso de mercado (15 min simulados) cada 2 s de reloj real; se cambia con `visual.segundos_por_paso` en la
 configuración o `--segundos-por-paso`, y en vivo con la velocidad (multiplica el ritmo base).
 """
@@ -15,20 +15,23 @@ import argparse
 import os
 import sys
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Tuple
 
 import pygame
 
 from core.config import RUTA_DEFAULT, cargar_config
-from graphics.escena import (FONDO, Vista, dibujar_nodos, dibujar_nubes, dibujar_rayos, dibujar_red)
-from graphics.hud import Acumulados, dibujar_consola, dibujar_hud
+from graphics.escena import (FONDO, Vista, dibujar_leyenda, dibujar_nodos, dibujar_nubes, dibujar_rayos, dibujar_red)
+from graphics.hud import Acumulados, dibujar_boton, dibujar_consola, dibujar_hud, dibujar_tooltip
+from graphics.info import describir_rayo
 from sim.construir import Sistema, construir_sistema
 
 VELOCIDADES: List[float] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
 SEGUNDOS_POR_PASO_DEFECTO = 2.0    # 15 min simulados cada 2 s reales a velocidad x1
+RADIO_CLIC = 10                 # píxeles de tolerancia para apuntar a una bolita
 MAX_SUBTICKS_POR_FRAME = 64     # evita congelar la ventana a velocidades altas
-ALTO_HUD, ALTO_CONSOLA = 84, 110
-AYUDA = "Espacio: pausa   Arriba/Abajo o +/-: velocidad   Der/S: un sub-tick (en pausa)   B: rayos   Esc/Q: salir"
+ALTO_HUD, ALTO_CONSOLA = 84, 96
+ANCHO_DEFECTO, ALTO_DEFECTO, ANCHO_MIN = 1280, 700, 1180   # por debajo de ANCHO_MIN el HUD no cabe
+AYUDA = "Espacio: pausa   Arr/Abj: velocidad   Der/S: un sub-tick   B: rayos   Ratón o clic en bolita: info   Esc: salir"
 
 
 def leer_segundos_por_paso(config: Any, explicito: Optional[float] = None) -> float:
@@ -40,14 +43,23 @@ def leer_segundos_por_paso(config: Any, explicito: Optional[float] = None) -> fl
     return float(valor)
 
 
+def tamano_ventana(ancho: Optional[int], alto: Optional[int]) -> Tuple[int, int]:
+    """Tamaño por defecto 1280x700, recortado a ~85 % del escritorio para que quepa con la barra de tareas."""
+    info = pygame.display.Info()
+    max_w = int(info.current_w * 0.95) if info.current_w > 0 else ANCHO_DEFECTO
+    max_h = int(info.current_h * 0.85) if info.current_h > 0 else ALTO_DEFECTO
+    return (ancho or max(ANCHO_MIN, min(ANCHO_DEFECTO, max_w)), alto or min(ALTO_DEFECTO, max_h))
+
+
 class Visor:
-    def __init__(self, sistema: Sistema, ancho: int = 1280, alto: int = 820, velocidad: float = 1.0,
+    def __init__(self, sistema: Sistema, ancho: Optional[int] = None, alto: Optional[int] = None, velocidad: float = 1.0,
                  segundos_por_paso: Optional[float] = None) -> None:
         if not sistema.plataforma.visual:
             raise ValueError("el sistema debe construirse con visual=True para guardar los rayos de radio")
         self.sistema = sistema
         self.segundos_por_paso = leer_segundos_por_paso(sistema.config, segundos_por_paso)
         pygame.init()
+        ancho, alto = tamano_ventana(ancho, alto)
         self.pantalla = pygame.display.set_mode((ancho, alto))
         pygame.display.set_caption("Smart Grid M2M — microrred")
         self.fuente = pygame.font.Font(None, 19)
@@ -67,6 +79,10 @@ class Visor:
         self.salir = False
         self._acum_subticks = 0.0
         self._acumulados = Acumulados()
+        self.rect_boton = pygame.Rect(ancho - 124, 10, 112, 28)
+        self.pos_raton: Optional[Tuple[int, int]] = None
+        self._puntos: List[Tuple[Tuple[int, int], Any]] = []     # bolitas dibujadas en el último fotograma
+        self.fijado: Optional[Tuple[List[str], Tuple[int, int], Any]] = None   # (texto, posición, rayo) tras un clic
 
     @property
     def velocidad(self) -> float:
@@ -89,6 +105,28 @@ class Visor:
                 self.sistema.plataforma.step()
             elif ev.key == pygame.K_b:
                 self.mostrar_rayos = not self.mostrar_rayos
+        elif ev.type == pygame.MOUSEMOTION:
+            self.pos_raton = ev.pos
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            self.pos_raton = ev.pos
+            if self.rect_boton.collidepoint(ev.pos):
+                self.pausado = not self.pausado
+            else:
+                hit = self.bolita_en(ev.pos)
+                if hit is None:
+                    self.fijado = None                       # clic en vacío: cierra el cuadro fijado
+                else:
+                    self.pausado = True                      # congela para poder leer con calma
+                    self.fijado = (describir_rayo(hit[1]), hit[0], hit[1])
+
+    def bolita_en(self, pos: Tuple[int, int]) -> Optional[Tuple[Tuple[int, int], Any]]:
+        """La bolita más cercana al puntero (dentro de RADIO_CLIC), o None. Usa las del último fotograma."""
+        mejor, dmin = None, RADIO_CLIC ** 2 + 1
+        for p, b in self._puntos:
+            d = (p[0] - pos[0]) ** 2 + (p[1] - pos[1]) ** 2
+            if d < dmin:
+                mejor, dmin = (p, b), d
+        return mejor
 
     # --- tiempo ---------------------------------------------------------------------------------------
     def avanzar(self, dt_real: float) -> int:
@@ -114,12 +152,25 @@ class Visor:
         dibujar_nubes(self.pantalla, self.vista, ent.estado().nubes)     # al fondo: no tapan líneas ni nodos
         dibujar_red(self.pantalla, self.vista, ent.red, liq.ultimo)
         posiciones = dibujar_nodos(self.pantalla, self.fuente, self.vista, ent.red, p.agents)
+        self._puntos = []
         if self.mostrar_rayos:
-            dibujar_rayos(self.pantalla, posiciones, p.radio_beams)
+            self._puntos = dibujar_rayos(self.pantalla, posiciones, p.radio_beams,
+                                         resaltado=self.fijado[2] if self.fijado else None)
         ultima = liq.registro[-1] if liq.registro else {}
         dibujar_hud(self.pantalla, self.fuente, self.fuente_grande, self.rect_hud, p.reloj, ent.estado(), ultima,
                     self._acumulados, self.velocidad, self.pausado, self.segundos_por_paso / self.velocidad)
         dibujar_consola(self.pantalla, self.fuente, self.rect_consola, list(p.console_logs), AYUDA)
+        encima = self.pos_raton is not None and self.rect_boton.collidepoint(self.pos_raton)
+        dibujar_boton(self.pantalla, self.fuente, self.rect_boton, self.pausado, encima)
+        dibujar_leyenda(self.pantalla, self.fuente, (self.rect_mapa.x + 12, self.rect_mapa.y + 8))
+        if self.fijado is not None:
+            dibujar_tooltip(self.pantalla, self.fuente, self.fijado[0], self.fijado[1], fijo=True)
+        elif self.pos_raton is not None and (hit := self.bolita_en(self.pos_raton)) is not None:
+            lineas = describir_rayo(hit[1])
+            cerca = sum(1 for q, _ in self._puntos if (q[0] - hit[0][0]) ** 2 + (q[1] - hit[0][1]) ** 2 <= RADIO_CLIC ** 2)
+            if cerca > 1:
+                lineas.append(f"(+{cerca - 1} mensaje(s) más en este punto)")
+            dibujar_tooltip(self.pantalla, self.fuente, lineas, hit[0])
         pygame.display.flip()
 
     def guardar_captura(self, ruta: str) -> None:
