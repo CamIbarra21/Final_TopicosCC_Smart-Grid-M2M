@@ -53,10 +53,12 @@ def tamano_ventana(ancho: Optional[int], alto: Optional[int]) -> Tuple[int, int]
 
 class Visor:
     def __init__(self, sistema: Sistema, ancho: Optional[int] = None, alto: Optional[int] = None, velocidad: float = 1.0,
-                 segundos_por_paso: Optional[float] = None) -> None:
+                 segundos_por_paso: Optional[float] = None,
+                 politica: str = "E1 reactiva") -> None:
         if not sistema.plataforma.visual:
             raise ValueError("el sistema debe construirse con visual=True para guardar los rayos de radio")
         self.sistema = sistema
+        self.politica = politica
         self.segundos_por_paso = leer_segundos_por_paso(sistema.config, segundos_por_paso)
         pygame.init()
         ancho, alto = tamano_ventana(ancho, alto)
@@ -158,7 +160,7 @@ class Visor:
                                          resaltado=self.fijado[2] if self.fijado else None)
         ultima = liq.registro[-1] if liq.registro else {}
         dibujar_hud(self.pantalla, self.fuente, self.fuente_grande, self.rect_hud, p.reloj, ent.estado(), ultima,
-                    self._acumulados, self.velocidad, self.pausado, self.segundos_por_paso / self.velocidad)
+                    self._acumulados, self.velocidad, self.pausado, self.segundos_por_paso / self.velocidad, self.politica)
         dibujar_consola(self.pantalla, self.fuente, self.rect_consola, list(p.console_logs), AYUDA)
         encima = self.pos_raton is not None and self.rect_boton.collidepoint(self.pos_raton)
         dibujar_boton(self.pantalla, self.fuente, self.rect_boton, self.pausado, encima)
@@ -201,6 +203,8 @@ def main(argv: Optional[list] = None) -> None:
     ap = argparse.ArgumentParser(description="Visor 2D mínimo de la microrred")
     ap.add_argument("--config", default=str(RUTA_DEFAULT))
     ap.add_argument("--semilla", type=int, default=None)
+    ap.add_argument("--politica", choices=["E1", "E2"], default="E1", help="política de las baterías")
+    ap.add_argument("--gamma", type=float, default=None, help="γ del MDP (solo E2)")
     ap.add_argument("--velocidad", type=float, default=1.0, help="uno de " + ", ".join(f"{v:g}" for v in VELOCIDADES))
     ap.add_argument("--segundos-por-paso", type=float, default=None,
                     help=f"segundos reales por paso de 15 min a velocidad x1 (defecto: config o {SEGUNDOS_POR_PASO_DEFECTO:g})")
@@ -215,9 +219,10 @@ def main(argv: Optional[list] = None) -> None:
     config = cargar_config(Path(a.config))
     if a.semilla is not None:
         config = config.con_semilla(a.semilla)
-    sistema = construir_sistema(config, visual=True)
+    sistema = construir_sistema(config, visual=True, politica_bateria=a.politica, gamma=a.gamma)
     sistema.run_pasos(a.saltar_pasos)
-    visor = Visor(sistema, velocidad=a.velocidad, segundos_por_paso=a.segundos_por_paso)
+    visor = Visor(sistema, velocidad=a.velocidad, segundos_por_paso=a.segundos_por_paso,
+                  politica="E1 reactiva" if a.politica == "E1" else f"E2 MDP")
     visor.ejecutar(max_frames=a.max_frames, dt_fijo=(1 / 30 if a.dummy else None), captura=a.captura)
 
 

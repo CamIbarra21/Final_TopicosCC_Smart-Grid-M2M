@@ -101,6 +101,15 @@
     "factor_venta_min": 0.8,
     "factor_carga_max": 0.6
   },
+  "politica_mdp": {
+    "gamma": 0.99,
+    "tolerancia": 1e-8,
+    "metodo": "value_iteration",
+    "niveles_soc": 11,
+    "prob_tarifa": 0.85,
+    "costo_degradacion": 0.02,
+    "precios_mercado": { "valle": 0.23, "normal": 0.39, "pico": 0.93 }
+  },
   "agentes": {
     "generadores": [
       { "nombre": "Gen_Solar_1", "tipo": "solar", "potencia_kw": 200, "costo_marginal": 0.03, "margen_oferta": 0.3, "factor_confianza": 0.95 },
@@ -109,9 +118,9 @@
       { "nombre": "Gen_Eolico_1", "tipo": "eolico", "potencia_kw": 160, "costo_marginal": 0.05, "margen_oferta": 0.3, "factor_confianza": 0.90 }
     ],
     "baterias": [
-      { "nombre": "Bat_1", "capacidad_kwh": 400, "potencia_kw": 120, "eficiencia": 0.95, "soc_inicial": 0.5, "soc_min": 0.2, "soc_max": 0.9, "margen_oferta": 0.3 },
-      { "nombre": "Bat_2", "capacidad_kwh": 400, "potencia_kw": 120, "eficiencia": 0.95, "soc_inicial": 0.5, "soc_min": 0.2, "soc_max": 0.9, "margen_oferta": 0.3 },
-      { "nombre": "Bat_3", "capacidad_kwh": 400, "potencia_kw": 120, "eficiencia": 0.95, "soc_inicial": 0.5, "soc_min": 0.2, "soc_max": 0.9, "margen_oferta": 0.3 }
+      { "nombre": "Bat_1", "capacidad_kwh": 250, "potencia_kw": 120, "eficiencia": 0.95, "soc_inicial": 0.5, "soc_min": 0.2, "soc_max": 0.9, "margen_oferta": 0.3 },
+      { "nombre": "Bat_2", "capacidad_kwh": 250, "potencia_kw": 120, "eficiencia": 0.95, "soc_inicial": 0.5, "soc_min": 0.2, "soc_max": 0.9, "margen_oferta": 0.3 },
+      { "nombre": "Bat_3", "capacidad_kwh": 250, "potencia_kw": 120, "eficiencia": 0.95, "soc_inicial": 0.5, "soc_min": 0.2, "soc_max": 0.9, "margen_oferta": 0.3 }
     ],
     "estaciones": [
       { "nombre": "Est_1", "puertos": 3, "kw_por_puerto": 50, "stock_max_kwh": 150, "max_cola": 6 },

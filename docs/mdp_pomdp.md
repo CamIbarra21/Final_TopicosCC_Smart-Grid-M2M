@@ -1,15 +1,15 @@
 # Formalización MDP / POMDP (borrador)
 
-Borrador de la Fase II. Se completa al implementar las etapas 3 (batería) y 4 (flota).
+Fase II. La sección 1 (batería) está implementada en `decision/` (etapa 3); la sección 3 (flota) se completa en la etapa 4.
 
 ## 1. MDP de la batería ⟨S, A, T, R, γ⟩
 
 | Elemento | Definición |
 |---|---|
-| S | (SoC, nivel de precio, franja). SoC en 11 niveles (0, 10, …, 100 %); precio ∈ {bajo, medio, alto}; franja de 15 min ∈ {0, …, 95}. ≈ 3 168 estados |
-| A | {cargar, descargar, mantener} |
+| S | (SoC, nivel de precio, franja). SoC en 11 niveles (0, 10, …, 100 %; con 250 kWh, 1 nivel = 25 kWh); precio ∈ {bajo, medio, alto}; franja de 15 min ∈ {0, …, 95}. 3 168 estados |
+| A | {mantener, cargar, descargar}; cargar/descargar mueve un nivel de SoC. Las que violan la reserva (20 %) o el tope (90 %) son inválidas |
 | T | SoC: determinista dado A (± energía por paso, con eficiencia). Precio: cadena de Markov exógena (sección 1.1). Franja: avanza +1 mod 96 |
-| R | ingreso por venta − costo de compra − costo de degradación por ciclo − penalización por violar la reserva mínima |
+| R | ingreso por venta − costo de compra − degradación por kWh ciclado (0,02 S/kWh); precio de mercado por nivel calibrado: 0,23 / 0,39 / 0,93 S/kWh. No hay penalización: las acciones inválidas se enmascaran |
 | γ | configurable; experimentos con {0,5, 0,9, 0,99} |
 
 Ecuación de Bellman: `Q(s,a) = Σ_s' T(s,a,s')·[R(s,a,s') + γ·V(s')]`, `V*(s) = max_a Q(s,a)`.
@@ -22,7 +22,7 @@ estado, así que la batería **no** modela las subastas: usa un modelo **exógen
 
 - **Modelo:** una cadena de Markov de 3 niveles {bajo, medio, alto} **dependiente de la franja horaria**
   (matriz P_f por bloque de franjas, p. ej. valle / normal / pico).
-- **Calibración** (en este orden de preferencia):
+- **Calibración implementada:** la cadena sigue la tarifa por franja (`prob_tarifa` = 0,85, el resto a los niveles vecinos) y el precio de cada nivel sale del historial de E1 (`python -m decision.calibracion`). La opción 2 de abajo (cadena aprendida del historial) queda como mejora. Orden de preferencia original:
   1. *Tarifa externa por franja* (config): fija el nivel central de cada franja (valle → bajo, pico → alto).
   2. *Historial simulado:* se corren episodios con E1 (reactiva) y se discretiza el precio medio de adjudicación por franja
      en 3 niveles por terciles; las frecuencias de transición dan P_f. Es un procedimiento offline y reproducible

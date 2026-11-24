@@ -102,6 +102,37 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
 - **Lectura del mapa:** estación `c+q` = VE cargando + en cola; batería con borde verde = vende, azul = compra; línea roja = saturada;
   rayos: azul CFP, amarillo PROPOSE, verde ACCEPT, rojo REJECT/FAILURE, gris INFORM (los REFUSE y las copias al Monitor no se dibujan).
 
+## 14. Batería con MDP (etapa 3, política E2)
+- **Dónde:** `decision/mdp.py` (MDP genérico con matrices dispersas, Value Iteration y Policy Iteration), `decision/bateria_mdp.py`
+  (modelo de la batería y `PoliticaBateriaMDP`), `decision/calibracion.py` (calibración offline de precios). La subasta es la misma
+  que en E1: solo cambia `PoliticaBateria.decidir`.
+- **Modelo:** S = (SoC 11 niveles × precio {bajo, medio, alto} × franja 96) = 3 168 estados; A = {mantener, cargar, descargar};
+  cargar/descargar mueve **un nivel** de SoC (25 kWh). Por eso la capacidad por defecto de las baterías bajó de 400 a **250 kWh**
+  (un nivel = una acción a plena potencia: 25/η ≤ 120 kW · 0,25 h). Si la potencia no alcanza, el modelo se rechaza con error claro.
+- **Precio (cadena de Markov por franja):** el nivel siguiente es el que fija la tarifa con prob. `prob_tarifa` (0,85) y el resto se
+  reparte entre los niveles vecinos. Es no estacionaria (depende de la franja). El nivel **observado** es el de la tarifa vigente
+  (la más cercana de valle/normal/pico, así un `cambio_tarifa` se discretiza solo).
+- **Recompensa:** ingreso − costo − degradación (`costo_degradacion` S/kWh ciclado). Se usa **un solo precio por nivel** para comprar y
+  vender (`precios_mercado`, calibrado con 8 semillas de E1: valle 0,23 · normal 0,39 · pico 0,93 S/kWh). Con precios de compra y venta
+  distintos en el mismo nivel el MDP descubría un ciclo de arbitraje infinito (comprar a 0,6·tarifa, vender a 0,8·tarifa); con uno solo,
+  ciclar pierde por η² y degradación y el único arbitraje rentable es entre niveles.
+- **Nubosidad fuera de S** (decisión de §1.2 de `mdp_pomdp.md`): `ObsBateria` no la contiene y hay un test.
+- **Del MDP a la subasta:** vender → precio **mínimo** = costo de oportunidad de la energía `(G(mantener) − G(descargar) + deg·Δ)/(Δ·η)` con
+  `G = Q − R` (valor futuro), nunca menor que lo que paga la red por inyectar; comprar → precio **máximo** con la misma idea, acotado por
+  la tarifa externa.
+- **γ por paso de 15 min:** γ = 0,9 equivale a un horizonte de ~10 pasos (2,5 h), demasiado corto para guardar energía hoy y venderla en el
+  pico de las 18:00 (0,9⁷² ≈ 5·10⁻⁴). Por eso el valor por defecto es **γ = 0,99** y se barre {0,5, 0,9, 0,99} en la etapa 5. Se puede
+  cambiar con `--gamma` o en `politica_mdp.gamma`.
+- **Resultado observado (6 semillas, 1 día, costo neto de red):** E1 ≈ 1 027; E2 γ=0,5 ≈ 1 357; γ=0,9 ≈ 1 325; γ=0,99 ≈ 1 200; γ=0,999 ≈ 1 173.
+  El efecto de γ es el esperado (más previsión, menor costo), pero **E2 aún no supera a E1**. Causas probables, a discutir en el paper:
+  (1) *price taker*: el MDP supone que siempre puede comprar al precio medio y la subasta no lo garantiza (las compras de la batería
+  quedan al final de la cola de reservas porque su `precio_max` es menor que el de estaciones y ciudad); (2) con descuento, cargar
+  "lo más tarde posible" antes del pico retrasa la compra hasta cuando ya no hay excedente solar; (3) E1 carga de inmediato con el sol del
+  mediodía. No se ajustó la política para ganarle a E1: queda como hallazgo y como trabajo de mejora (p. ej. precio por franja en vez de
+  por nivel, o calibración con historial de E2).
+- **Limitaciones:** *price taker*; calibración con una sola configuración de red; el nivel de precio observado sale de la tarifa y no del
+  precio spot de las subastas.
+
 ## Ajustes al plan de etapas
 - **Etapa 1 (entorno):** API de eventos `env.disparar_evento(tipo, **params)` con `nube` (posición, velocidad y sombra sobre
   paneles), `pico_trafico` (multiplica λ durante un tiempo), `falla_generador`, `cambio_tarifa`, `ruido_sensores`.

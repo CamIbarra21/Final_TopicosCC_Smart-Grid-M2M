@@ -342,4 +342,5 @@ def test_el_resultado_no_depende_del_orden_en_que_se_registran_los_agentes():
     for a in reversed(crear_agentes(ca, pol_b, PoliticaFlotaCercania())):
         inverso.plataforma.register_agent(a)
     inverso.run_pasos(96)
-    assert inverso.resumen() == normal.resumen()
+    # igual salvo el orden de suma de punto flotante (último dígito)
+    assert inverso.resumen() == pytest.approx(normal.resumen(), rel=1e-9)

@@ -27,6 +27,8 @@ python -m pytest -q
 ```bash
 python -m sim.episodio --dias 1 --semilla 42
 python -m sim.episodio --config config/escenario_nube_13h.json --csv salida.csv
+python -m sim.episodio --dias 1 --semilla 42 --politica E2 --gamma 0.99   # baterías con MDP (E1 = reactiva, por defecto)
+python -m decision.calibracion --semillas 1 2 3 4 5                       # recalibra los precios de mercado del MDP
 ```
 
 ## Ver la microrred (visor 2D)
@@ -35,9 +37,10 @@ python -m sim.episodio --config config/escenario_nube_13h.json --csv salida.csv
 python -m graphics.visor                                      # microrred por defecto
 python -m graphics.visor --config config/escenario_nube_13h.json --velocidad 4
 python -m graphics.visor --segundos-por-paso 5                # más lento (defecto: 15 min simulados cada 2 s)
+python -m graphics.visor --politica E2 --gamma 0.99           # baterías con MDP
 ```
 
-Controles: `Espacio` pausa · `↑`/`↓` o `+`/`-` velocidad · `→` o `S` un sub-tick (en pausa) · `B` rayos de radio · `Esc`/`Q` salir.
+Controles: `Espacio` o botón **PAUSA** · ratón sobre una bolita = su información · clic en una bolita = pausa y fija el cuadro · `↑`/`↓` o `+`/`-` velocidad · `→` o `S` un sub-tick (en pausa) · `B` rayos de radio · `Esc`/`Q` salir.
 Sin pantalla (capturas y pruebas): `python -m graphics.visor --dummy --saltar-pasos 54 --max-frames 5 --captura f.png`.
 
 ## Estructura
@@ -47,7 +50,8 @@ core/          ACL extendido, DF por servicios, comportamientos JADE, plataforma
 env/           entorno estocástico: clima, movilidad, tarifas, red con capacidades y API de eventos
 market/        subasta FIPA-Contract-Net y liquidación física de la red
 agents/        generador, batería, estación, flota de VE, ciudad y monitor
-policies/      políticas de decisión intercambiables (E1 reactiva; E2/E3 en las etapas 3 y 4)
+policies/      políticas de decisión intercambiables (E1 reactiva; E3 POMDP en la etapa 4)
+decision/      MDP: Value Iteration, Policy Iteration y el modelo de la batería (E2)
 sim/           ensamblado del sistema y episodios headless
 graphics/      visor 2D con PyGame (único paquete que lo importa; solo lee el estado)
 config/        escenarios en JSON (default.json; los escenarios heredan con "heredar")
