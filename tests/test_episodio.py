@@ -64,14 +64,21 @@ def test_la_nube_reduce_la_generacion_solar():
     assert con["generacion_kwh"][:52].equals(sin["generacion_kwh"][:52])      # antes del evento, idéntico
 
 
-def test_la_falla_del_generador_eolico_provoca_refuse():
+def test_la_falla_del_generador_eolico_lo_saca_de_las_subastas():
     cfg = cargar_config(ESCENARIO)
     s = construir_sistema(cfg, registrar_traza=True)
     s.run_pasos(76 + 6)
-    rechazos = [t for t in s.plataforma.traza
-                if t[1] == "Gen_Eolico_1" and t[3] == P.REFUSE.value and t[4] == "sin_oferta"]
-    en_falla = [t for t in rechazos if 76 * 1.0 <= t[0] < 82 * 1.0]              # pasos 76..81 (1 s por paso)
-    assert len(en_falla) > 0
+    cfp = [t[0] for t in s.plataforma.traza if t[2] == "Gen_Eolico_1" and t[3] == P.CFP.value]
+    assert any(t < 76 for t in cfp)                                          # antes de la falla participaba
+    assert not any(76 <= t < 82 for t in cfp)                                # durante la falla (pasos 76..81) no recibe CFP
+
+
+def test_de_noche_los_generadores_solares_no_reciben_cfp():
+    s = construir_sistema(cargar_config(RUTA_DEFAULT), registrar_traza=True)
+    s.run_pasos(96)
+    solares = {"Gen_Solar_1", "Gen_Solar_2", "Gen_Solar_3"}
+    noche = [t for t in s.plataforma.traza if t[2] in solares and t[3] == P.CFP.value and (t[0] < 6 * 4 or t[0] >= 18 * 4)]
+    assert noche == []
 
 
 def test_los_agentes_no_guardan_referencias_a_otros_agentes():

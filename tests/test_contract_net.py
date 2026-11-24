@@ -196,16 +196,31 @@ def test_si_el_vendedor_no_cumple_responde_failure_con_el_faltante():
     assert res.data["kwh_pedido"] == pytest.approx(10) and res.data["kwh_entregado"] == pytest.approx(4)
 
 
-def test_generador_en_falla_hace_refuse():
+def test_generador_en_falla_no_se_anuncia_ni_recibe_cfp():
     from agents.config import ConfigGenerador
     from agents.generador import GeneradorAgent
 
     p, ent = armar()
     ent.disparar_evento("falla_generador", nodo="Gen_Solar_1")
     p.register_agent(Comprador("C", 10, 0.8))
-    p.register_agent(GeneradorAgent(ConfigGenerador("Gen_Solar_1", "solar", 200, 0.03, 0.3, 0.95)))
+    g = GeneradorAgent(ConfigGenerador("Gen_Solar_1", "solar", 200, 0.03, 0.3, 0.95))
+    p.register_agent(g)
     p.run_pasos(1)
-    assert [t[1] for t in perfs(p, P.REFUSE)] == ["Gen_Solar_1"]
+    assert [a.local_name for a in p.df.search("venta_energia")] == []     # no se anuncia: no tiene nada que vender
+    assert perfs(p, P.CFP) == [] and perfs(p, P.REFUSE) == []              # y por eso nadie le manda CFP
+
+
+def test_generador_que_produce_se_anuncia_y_de_noche_no():
+    from agents.config import ConfigGenerador
+    from agents.generador import GeneradorAgent
+
+    p, ent = armar()
+    g = GeneradorAgent(ConfigGenerador("Gen_Solar_1", "solar", 200, 0.03, 0.3, 0.95))
+    p.register_agent(g)
+    p.run_pasos(1)                                                          # 00:00, sin sol
+    assert p.df.search("venta_energia") == []
+    p.run_pasos(48)                                                         # mediodía
+    assert [a.local_name for a in p.df.search("venta_energia")] == ["Gen_Solar_1"]
 
 
 def test_vickrey_el_ganador_cobra_el_precio_del_perdedor():

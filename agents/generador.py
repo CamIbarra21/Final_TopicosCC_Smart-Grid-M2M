@@ -8,7 +8,7 @@ from agents.config import ConfigGenerador
 
 
 class GeneradorAgent(AgenteEnergia):
-    SERVICIOS = ("venta_energia", "generador")
+    SERVICIOS = ("generador",)    # "venta_energia" se anuncia solo cuando hay producción que ofrecer
 
     def __init__(self, cfg: ConfigGenerador) -> None:
         super().__init__(cfg.nombre, "generador")
@@ -45,9 +45,15 @@ class GeneradorAgent(AgenteEnergia):
         return clima.potencia_eolica_kw(self.entorno.percibir_viento(self.rng), self.cfg.potencia_kw)
 
     # --- ciclo -----------------------------------------------------------------------------
-    def al_inicio_de_paso(self) -> None:
+    def preparar_paso(self) -> None:
+        """Calcula la oferta del paso y se anuncia como vendedor solo si hay algo que vender: de noche, sin
+        viento o en falla no recibe CFP (no tendría nada que ofrecer)."""
         self._entregado_kwh = 0.0
         self._oferta_kwh = self.cfg.factor_confianza * self.produccion_percibida_kw() * self.dt_h
+        if self._oferta_kwh >= self.mercado.cfg.kwh_minimo:
+            self.registrar_en_df("venta_energia")
+        else:
+            self.df.retirar_servicio(self, "venta_energia")
 
     def al_cierre_de_paso(self) -> None:
         # Toda la producción se inyecta a la red; lo no vendido a otros agentes se exporta a precio_venta.

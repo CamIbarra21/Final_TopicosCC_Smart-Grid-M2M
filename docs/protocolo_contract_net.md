@@ -43,8 +43,8 @@ Otros protocolos: **FIPA-Request** para el turno de carga (`REQUEST` de la flota
 - **Timeout:** una oferta que llega tras el cierre se rechaza con `vencida`; un CFP vencido se rechaza con `REFUSE plazo`.
 - **Incumplimiento:** si la producción real es menor que la prometida (el sensor era ruidoso), el vendedor responde `FAILURE` con
   lo entregado; el faltante lo cubre la red externa y se cobra a tarifa.
-- **Quién recibe el CFP:** solo los agentes anunciados como `venta_energia` en ese paso. Los generadores siempre lo están; las baterías
-  solo cuando su política decide vender (la decisión se toma en una fase previa a que actúe cualquier agente).
+- **Quién recibe el CFP:** solo los agentes anunciados como `venta_energia` en ese paso. Los generadores, cuando su producción prevista no es
+  despreciable (de noche o en falla no); las baterías, cuando su política decide vender (la decisión se toma en una fase previa a que actúe cualquier agente).
 - **Apertura:** los compradores descubren a los vendedores por el DF en cada CFP; un agente que entra o sale en caliente
   participa (o deja de hacerlo) desde la siguiente subasta.
 

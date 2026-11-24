@@ -79,8 +79,9 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
 - **Flota:** un VE libre toma cada llegada Poisson de su zona (SoC ~ Beta con el generador propio de la flota, para que las
   llegadas del entorno no dependan de la política); sin VE libre se cuenta como demanda perdida.
 - **Fase de decisión:** antes de que actúe cualquier agente (hook de inicio de paso, en orden por nombre) cada uno llama a `preparar_paso()`.
-  La batería decide ahí y se anuncia en el DF como `venta_energia` **solo si decide vender**; así no recibe CFP inútiles de otros
-  compradores (incluidas otras baterías que compran) y el resultado no depende del orden de ejecución (hay un test).
+  Cada vendedor se anuncia en el DF como `venta_energia` **solo si tiene algo que ofrecer**: la batería si decide vender; el generador si su
+  producción prevista alcanza `kwh_minimo` (de noche, sin viento o en falla no se anuncia). Así nadie recibe CFP que tendría que rechazar
+  y el resultado no depende del orden de ejecución (hay un test que registra los agentes al revés).
 - **Políticas inyectables** (`policies/`): E1 por umbrales; E2/E3 reemplazan `PoliticaBateria`/`PoliticaFlota` sin tocar el mercado.
 - **Límites declarados:** una sola ronda por paso (lo reservado y no adjudicado se pierde); si una línea satura, la estación no
   se entera de su ENS (el Monitor sí); no hay agentes de red.

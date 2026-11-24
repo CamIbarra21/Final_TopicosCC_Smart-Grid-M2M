@@ -166,3 +166,63 @@ def test_solo_graphics_importa_pygame():
     codigo = ("import sys, core.plataforma, env.entorno, market.contract_net, agents.generador, policies.reactiva, "
               "sim.episodio\nsys.exit(1 if 'pygame' in sys.modules else 0)")
     assert subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ).returncode == 0
+
+
+# --- inspección con el ratón ---------------------------------------------------------------------------------
+def visor_con_bolitas(semilla_pasos=54):
+    s = construir_sistema(cargar_config(ESCENARIO), visual=True)
+    s.run_pasos(semilla_pasos)
+    s.plataforma.step()                                # sub-tick 0: los compradores acaban de enviar sus CFP
+    s.plataforma.step()                                # sub-tick 1: los CFP viajan; llegan las ofertas
+    v = Visor(s, ancho=1280, alto=820)
+    v.dibujar()
+    assert v._puntos, "debería haber bolitas en vuelo"
+    return v
+
+
+def clic(visor, pos):
+    visor.manejar_evento(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=pos))
+
+
+def test_el_boton_alterna_la_pausa_como_la_tecla_espacio(visor):
+    clic(visor, visor.rect_boton.center)
+    assert visor.pausado
+    clic(visor, visor.rect_boton.center)
+    assert not visor.pausado
+
+
+def test_clic_en_una_bolita_pausa_y_fija_su_informacion():
+    v = visor_con_bolitas()
+    (pos, rayo) = v._puntos[0]
+    clic(v, pos)
+    assert v.pausado and v.fijado is not None and v.fijado[2] is rayo
+    assert v.fijado[0][0].startswith(rayo.performative.value)
+    v.dibujar()                                        # dibuja el cuadro fijado sin errores
+    pygame.quit()
+
+
+def test_clic_en_un_espacio_vacio_cierra_el_cuadro_fijado():
+    v = visor_con_bolitas()
+    clic(v, v._puntos[0][0])
+    assert v.fijado is not None
+    clic(v, (5, 5))                                    # esquina sin nada
+    assert v.fijado is None
+    pygame.quit()
+
+
+def test_pasar_el_raton_sobre_una_bolita_la_detecta_y_fuera_no():
+    v = visor_con_bolitas()
+    pos = v._puntos[0][0]
+    assert v.bolita_en((pos[0] + 3, pos[1] + 2)) is not None
+    assert v.bolita_en((pos[0] + 60, pos[1] + 60)) is None or v.bolita_en((pos[0] + 60, pos[1] + 60))[0] != pos
+    v.manejar_evento(pygame.event.Event(pygame.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
+    v.dibujar()                                        # con tooltip de hover, sin errores
+    assert v.fijado is None and not v.pausado          # el hover no pausa ni fija
+    pygame.quit()
+
+
+def test_los_rayos_guardan_la_carga_util_del_mensaje():
+    v = visor_con_bolitas()
+    cfp = [b for _, b in v._puntos if b.performative.value == "CFP"]
+    assert cfp and "kwh" in cfp[0].data and "precio_max" in cfp[0].data and cfp[0].conversation_id
+    pygame.quit()
