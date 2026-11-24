@@ -12,7 +12,7 @@ from policies.base import DecisionBateria, ObsBateria, PoliticaBateria
 
 
 class BateriaAgent(AgenteEnergia):
-    SERVICIOS = ("venta_energia", "bateria")
+    SERVICIOS = ("bateria",)      # "venta_energia" se anuncia solo en los pasos en que decide vender
 
     def __init__(self, cfg: ConfigBateria, politica: PoliticaBateria) -> None:
         super().__init__(cfg.nombre, "bateria")
@@ -38,9 +38,17 @@ class BateriaAgent(AgenteEnergia):
                           hora=r.hora, franja=r.franja, nivel_tarifa=t.nivel, tarifa_compra=t.precio_compra,
                           precio_venta_red=t.precio_venta)
 
-    def al_inicio_de_paso(self) -> None:
+    def preparar_paso(self) -> None:
+        """Decide y ajusta lo que anuncia: una batería que compra o mantiene NO es vendedora ese paso, así
+        los compradores no le mandan CFP inútiles (que ella tendría que rechazar)."""
         self._vendido_kwh = self._comprado_kwh = 0.0
         self.decision = self.politica.decidir(self.observar())
+        if self.decision.modo == "vender":
+            self.registrar_en_df("venta_energia")
+        else:
+            self.df.retirar_servicio(self, "venta_energia")
+
+    def al_inicio_de_paso(self) -> None:
         d = self.decision
         if d.modo == "comprar" and d.kwh > self.mercado.cfg.kwh_minimo:
             self.comprador.abrir(d.kwh, d.precio)

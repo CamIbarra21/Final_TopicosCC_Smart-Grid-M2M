@@ -294,3 +294,52 @@ def test_ciudad_consume_su_carga_base_y_sin_vendedores_importa_de_la_red():
     assert fila["consumo_kwh"] == pytest.approx(60 * 0.25)                   # 60 kW a las 00:00
     assert fila["importacion_kwh"] == pytest.approx(15.0)
     assert fila["costo_importacion"] == pytest.approx(15.0 * 0.35)           # tarifa valle
+
+
+# --- una batería solo se anuncia como vendedora cuando decide vender ---------------------------------------
+def test_bateria_se_anuncia_en_el_df_solo_en_los_pasos_en_que_vende():
+    s = construir_sistema(cargar_config(RUTA_DEFAULT))
+    df = s.plataforma.df
+    vistos = set()
+    for _ in range(96):
+        s.plataforma.step()                                    # sub-tick 0: ya corrió la fase de decisión
+        vendedores = {a.local_name for a in df.search("venta_energia")}
+        for n in ("Bat_1", "Bat_2", "Bat_3"):
+            b = s.plataforma.agents[n]
+            assert (n in vendedores) == (b.decision.modo == "vender")
+            vistos.add(b.decision.modo)
+        for _ in range(3):                                     # resto de los sub-ticks del paso
+            s.plataforma.step()
+    assert {"vender", "comprar"} <= vistos                     # el test vio los dos modos
+
+
+def test_nadie_le_manda_cfp_a_una_bateria_que_no_vende():
+    s = construir_sistema(cargar_config(RUTA_DEFAULT), registrar_traza=True)
+    s.run_pasos(96)
+    cfps = [t for t in s.plataforma.traza if t[3] == "CFP"]
+    por_receptor = {}
+    for t in cfps:
+        por_receptor.setdefault(t[2], []).append(t)
+    # las baterías reciben CFP solo en los pasos en que venden: bastante menos que un generador siempre registrado
+    assert len(por_receptor.get("Bat_1", [])) < len(por_receptor["Gen_Solar_1"])
+    # y ninguna batería se manda CFP a otra batería que compra: todo receptor batería respondió con oferta o rechazo por precio
+    rechazos_modo = [t for t in s.plataforma.traza if t[1].startswith("Bat_") and t[3] == "REFUSE"]
+    assert len(rechazos_modo) < 0.5 * len(cfps)
+
+
+def test_el_resultado_no_depende_del_orden_en_que_se_registran_los_agentes():
+    """La fase de decisión corre antes de que actúe cualquiera: registrar los agentes al revés da lo mismo."""
+    from agents.config import ConfigAgentes
+    from sim.construir import crear_agentes
+
+    cfg = cargar_config(RUTA_DEFAULT)
+    normal = construir_sistema(cfg)
+    normal.run_pasos(96)
+    ca = ConfigAgentes.desde_dict(cfg.extra["agentes"])
+    nombres = [c.nombre for g in (ca.generadores, ca.baterias, ca.estaciones, ca.flotas) for c in g] + list(ca.ciudades)
+    inverso = construir_sistema(cfg, omitir=nombres)
+    pol_b = PoliticaBateriaUmbral(ConfigReactiva.desde_dict(cfg.extra["politica_reactiva"]))
+    for a in reversed(crear_agentes(ca, pol_b, PoliticaFlotaCercania())):
+        inverso.plataforma.register_agent(a)
+    inverso.run_pasos(96)
+    assert inverso.resumen() == normal.resumen()

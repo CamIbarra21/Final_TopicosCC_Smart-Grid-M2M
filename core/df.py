@@ -31,6 +31,10 @@ class DFService:
         for nombres in self._servicios.values():
             nombres.discard(agent.local_name)
 
+    def retirar_servicio(self, agent: "BaseAgent", servicio: str) -> None:
+        """Deja de anunciar UN servicio (el agente sigue registrado con los demás)."""
+        self._servicios.get(servicio, set()).discard(agent.local_name)
+
     def search(self, servicio: str) -> List["BaseAgent"]:
         """Agentes vivos que ofrecen `servicio`, ordenados por nombre (determinismo)."""
         nombres = sorted(self._servicios.get(servicio, ()))

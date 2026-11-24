@@ -76,6 +76,15 @@ class ContextoMercado:
         self.medidores = Medidores()
         self.liquidacion = Liquidacion(entorno, minutos_por_paso)
 
+    @staticmethod
+    def _preparar_agentes(plataforma: Any) -> None:
+        """Fase de decisión (después de que el entorno avanzó, antes de que actúen los agentes), en orden por
+        nombre para que sea determinista."""
+        for ag in sorted(plataforma.agents.values(), key=lambda a: a.local_name):
+            if ag.alive and hasattr(ag, "preparar_paso"):
+                ag.preparar_paso()
+
     def enganchar(self, plataforma: Any) -> None:
         plataforma.mercado = self
+        plataforma.hooks_inicio_de_paso.append(lambda reloj: self._preparar_agentes(plataforma))
         plataforma.hooks_fin_de_paso.append(lambda reloj: self.liquidacion.liquidar(reloj, self.medidores))

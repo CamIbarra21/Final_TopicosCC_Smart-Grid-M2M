@@ -39,7 +39,8 @@ Actos de habla FIPA-ACL. Detalle en `docs/protocolo_contract_net.md`.
 
 ## O — Organización
 - **Roles y descubrimiento:** el DF registra los servicios `venta_energia`, `estacion_carga`, `flota_ve`, `demanda_base` y `monitor`;
-  el comprador consulta el DF en cada CFP.
+  el comprador consulta el DF en cada CFP. Un agente se anuncia como
+  `venta_energia` solo cuando tiene algo que vender (la batería, solo en los pasos en que decide vender).
 - **Normas:** la tarifa externa es el techo del precio; los VE en SoC crítico tienen prioridad en la cola y suben el `precio_max`
   de la estación; la batería respeta una reserva (`soc_min`).
 - **Apertura:** altas y bajas en caliente (`register_agent` / `remove_agent`); un vendedor nuevo entra en la siguiente subasta.

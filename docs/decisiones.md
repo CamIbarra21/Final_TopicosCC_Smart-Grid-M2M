@@ -78,6 +78,9 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
   registra en el medidor y lo no adjudicado lo cubre la red.
 - **Flota:** un VE libre toma cada llegada Poisson de su zona (SoC ~ Beta con el generador propio de la flota, para que las
   llegadas del entorno no dependan de la política); sin VE libre se cuenta como demanda perdida.
+- **Fase de decisión:** antes de que actúe cualquier agente (hook de inicio de paso, en orden por nombre) cada uno llama a `preparar_paso()`.
+  La batería decide ahí y se anuncia en el DF como `venta_energia` **solo si decide vender**; así no recibe CFP inútiles de otros
+  compradores (incluidas otras baterías que compran) y el resultado no depende del orden de ejecución (hay un test).
 - **Políticas inyectables** (`policies/`): E1 por umbrales; E2/E3 reemplazan `PoliticaBateria`/`PoliticaFlota` sin tocar el mercado.
 - **Límites declarados:** una sola ronda por paso (lo reservado y no adjudicado se pierde); si una línea satura, la estación no
   se entera de su ENS (el Monitor sí); no hay agentes de red.
@@ -89,7 +92,10 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
   del JSON o con `--segundos-por-paso`, y en vivo con la velocidad (x0,25 … x32, multiplica el ritmo base; con tope de 64 sub-ticks por
   fotograma). El HUD muestra el ritmo efectivo. Es solo ritmo de visualización: no cambia `tiempo` ni los resultados de la simulación.
   Los rayos envejecen con el tiempo de simulación (en pausa se quedan visibles).
-- **Controles de 2b:** Espacio, Arriba/Abajo (o +/-), Der/S (un sub-tick en pausa), B (rayos), Esc/Q. El resto va en la etapa 6.
+- **Controles de 2b:** Espacio o botón PAUSA/SEGUIR, Arriba/Abajo (o +/-), Der/S (un sub-tick en pausa), B (rayos), Esc/Q. El resto va en la etapa 6.
+- **Inspección de mensajes:** al pasar el ratón sobre una bolita se muestra su contenido (performativa, emisor → receptor, kWh y precios,
+  conversación, tiempo). Un clic **pausa y fija** el cuadro (aro blanco sobre la bolita); clic en un espacio vacío lo cierra. Para esto
+  `VisualRadioBeam` guarda una copia de `data`, `conversation_id` y el tiempo de envío (solo si la plataforma es visual).
 - **Lectura del mapa:** estación `c+q` = VE cargando + en cola; batería con borde verde = vende, azul = compra; línea roja = saturada;
   rayos: azul CFP, amarillo PROPOSE, verde ACCEPT, rojo REJECT/FAILURE, gris INFORM (los REFUSE y las copias al Monitor no se dibujan).
 

@@ -94,6 +94,11 @@ class AgenteEnergia(BaseAgent):
             self.al_cierre_de_paso()
 
     # --- hooks que sobreescribe cada agente --------------------------------------------------
+    def preparar_paso(self) -> None:
+        """Fase de DECISIÓN: la plataforma la llama para todos los agentes al inicio del paso, antes de que
+        cualquiera actúe. Así lo que un agente anuncia en el DF (p. ej. "vendo") ya está actualizado cuando
+        los compradores buscan vendedores, sin depender del orden de ejecución."""
+
     def al_inicio_de_paso(self) -> None: ...
     def al_cierre_de_paso(self) -> None: ...
     def al_mensaje(self, m: ACLMessage) -> None: ...
