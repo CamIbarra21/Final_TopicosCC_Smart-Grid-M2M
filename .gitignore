@@ -17,3 +17,7 @@ experiments/results/*
 .claude/settings.local.json
 .idea/
 .vscode/
+
+# Salidas sueltas de pruebas manuales en la raíz
+/*.csv
+/*.png

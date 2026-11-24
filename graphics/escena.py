@@ -1,0 +1,215 @@
+"""
+Dibujo del mapa: red, nodos, nubes y rayos de radio. Son funciones que reciben una `Surface` y datos
+de SOLO LECTURA; no guardan estado ni tocan la simulación.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+import pygame
+
+from core.acl import COLOR_POR_PERFORMATIVA, Performative
+
+Color = Tuple[int, int, int]
+Punto = Tuple[float, float]
+
+FONDO: Color = (16, 20, 28)
+GRIS: Color = (95, 105, 120)
+BLANCO: Color = (225, 232, 240)
+AMARILLO: Color = (250, 215, 80)
+CELESTE: Color = (110, 205, 235)
+VERDE: Color = (95, 230, 130)
+ROJO: Color = (255, 95, 95)
+AZUL: Color = (90, 160, 255)
+COLOR_INFORM: Color = (170, 190, 215)
+
+
+class Vista:
+    """Transformación mundo → pantalla: encaja todos los puntos del mapa en un rectángulo con margen."""
+
+    def __init__(self, puntos: Iterable[Punto], rect: pygame.Rect, margen: int = 62) -> None:
+        pts = list(puntos)
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        self.min_x, self.min_y = min(xs), min(ys)
+        dx = max(max(xs) - self.min_x, 1.0)
+        dy = max(max(ys) - self.min_y, 1.0)
+        self.escala = min((rect.width - 2 * margen) / dx, (rect.height - 2 * margen) / dy)
+        # centrado dentro del rectángulo
+        self.ox = rect.x + (rect.width - dx * self.escala) / 2
+        self.oy = rect.y + (rect.height - dy * self.escala) / 2
+
+    def a_pantalla(self, p: Punto) -> Tuple[int, int]:
+        return (int(self.ox + (p[0] - self.min_x) * self.escala), int(self.oy + (p[1] - self.min_y) * self.escala))
+
+
+def _mezclar(a: Color, b: Color, t: float) -> Color:
+    t = max(0.0, min(1.0, t))
+    return (int(a[0] + (b[0] - a[0]) * t), int(a[1] + (b[1] - a[1]) * t), int(a[2] + (b[2] - a[2]) * t))
+
+
+def color_utilizacion(u: float) -> Color:
+    """Gris (libre) → amarillo (70 %) → rojo (saturada)."""
+    if u <= 0.7:
+        return _mezclar(GRIS, AMARILLO, u / 0.7)
+    return _mezclar(AMARILLO, ROJO, (u - 0.7) / 0.3)
+
+
+def texto(pantalla: pygame.Surface, fuente: pygame.font.Font, s: str, pos: Tuple[int, int],
+          color: Color = BLANCO, centrado: bool = False) -> pygame.Rect:
+    img = fuente.render(s, True, color)
+    r = img.get_rect()
+    if centrado:
+        r.center = pos
+    else:
+        r.topleft = pos
+    pantalla.blit(img, r)
+    return r
+
+
+# --- red --------------------------------------------------------------------------------------------
+def dibujar_red(pantalla: pygame.Surface, vista: Vista, red: Any, resultado: Optional[Any]) -> None:
+    """Líneas del árbol; el color y el grosor siguen la utilización del último paso liquidado."""
+    flujos = resultado.flujos_kw if resultado is not None else {}
+    for hijo, linea in red.lineas.items():
+        u = abs(flujos.get(hijo, 0.0)) / linea.capacidad_kw
+        saturada = resultado is not None and hijo in resultado.saturadas
+        color = ROJO if saturada else color_utilizacion(u)
+        a = vista.a_pantalla(red.nodos[linea.padre].pos)
+        b = vista.a_pantalla(red.nodos[hijo].pos)
+        pygame.draw.line(pantalla, color, a, b, 2 + int(4 * min(u, 1.0)))
+
+
+def dibujar_nubes(pantalla: pygame.Surface, vista: Vista, nubes: Sequence[Tuple[float, float, float, float]]) -> None:
+    """Nubes del entorno como círculos translúcidos (radio y opacidad reales)."""
+    for x, y, radio, opacidad in nubes:
+        r = max(4, int(radio * vista.escala))
+        capa = pygame.Surface((2 * r, 2 * r), pygame.SRCALPHA)
+        pygame.draw.circle(capa, (190, 200, 215, int(95 * opacidad)), (r, r), r)
+        cx, cy = vista.a_pantalla((x, y))
+        pantalla.blit(capa, (cx - r, cy - r))
+
+
+# --- nodos ---------------------------------------------------------------------------------------------
+def _barra(pantalla: pygame.Surface, rect: pygame.Rect, frac: float, color: Color) -> None:
+    pygame.draw.rect(pantalla, (40, 48, 60), rect)
+    llena = rect.copy()
+    llena.width = int(rect.width * max(0.0, min(1.0, frac)))
+    pygame.draw.rect(pantalla, color, llena)
+    pygame.draw.rect(pantalla, GRIS, rect, 1)
+
+
+def dibujar_generador(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any]) -> None:
+    solar = estado.get("tipo") == "solar"
+    ok = estado.get("disponible", True)
+    pygame.draw.circle(pantalla, (AMARILLO if solar else CELESTE) if ok else (70, 74, 82), c, 15)
+    pygame.draw.circle(pantalla, BLANCO, c, 15, 2)
+    if not ok:
+        pygame.draw.line(pantalla, ROJO, (c[0] - 11, c[1] - 11), (c[0] + 11, c[1] + 11), 3)
+        pygame.draw.line(pantalla, ROJO, (c[0] - 11, c[1] + 11), (c[0] + 11, c[1] - 11), 3)
+    texto(pantalla, fuente, "S" if solar else "E", c, (20, 24, 30), centrado=True)
+    texto(pantalla, fuente, f"{estado['nombre']}", (c[0], c[1] + 26), BLANCO, centrado=True)
+    texto(pantalla, fuente, f"{estado.get('produccion_kw', 0.0):.0f} kW", (c[0], c[1] + 40), AMARILLO if ok else ROJO,
+          centrado=True)
+
+
+def dibujar_bateria(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any]) -> None:
+    r = pygame.Rect(0, 0, 40, 26)
+    r.center = c
+    modo = estado.get("modo", "mantener")
+    borde = {"vender": VERDE, "comprar": AZUL}.get(modo, GRIS)
+    pygame.draw.rect(pantalla, (28, 34, 44), r)
+    soc = estado.get("soc", 0.0)
+    _barra(pantalla, pygame.Rect(r.x + 3, r.y + 15, r.width - 6, 8), soc, _mezclar(ROJO, VERDE, soc))
+    pygame.draw.rect(pantalla, borde, r, 2)
+    texto(pantalla, fuente, f"{soc * 100:.0f}%", (c[0], c[1] - 4), BLANCO, centrado=True)
+    texto(pantalla, fuente, estado["nombre"], (c[0], c[1] + 28), BLANCO, centrado=True)
+    if modo != "mantener":
+        texto(pantalla, fuente, modo, (c[0], c[1] + 42), borde, centrado=True)
+
+
+def dibujar_estacion(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any]) -> None:
+    r = pygame.Rect(0, 0, 34, 34)
+    r.center = c
+    pygame.draw.rect(pantalla, (40, 70, 60), r)
+    pygame.draw.rect(pantalla, VERDE, r, 2)
+    texto(pantalla, fuente, f"{estado.get('cargando', 0)}+{estado.get('cola', 0)}", c, BLANCO, centrado=True)
+    texto(pantalla, fuente, estado["nombre"], (c[0], c[1] + 28), BLANCO, centrado=True)
+    texto(pantalla, fuente, f"stock {estado.get('stock_kwh', 0.0):.0f}", (c[0], c[1] + 42), (150, 210, 180),
+          centrado=True)
+
+
+def dibujar_ciudad(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any]) -> None:
+    r = pygame.Rect(0, 0, 54, 32)
+    r.center = c
+    pygame.draw.rect(pantalla, (50, 56, 78), r)
+    pygame.draw.rect(pantalla, AZUL, r, 2)
+    texto(pantalla, fuente, f"{estado.get('carga_kw', 0.0):.0f} kW", c, BLANCO, centrado=True)
+    texto(pantalla, fuente, estado["nombre"], (c[0], c[1] + 28), BLANCO, centrado=True)
+
+
+def dibujar_flota(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any]) -> None:
+    pts = [(c[0], c[1] - 17), (c[0] - 17, c[1] + 13), (c[0] + 17, c[1] + 13)]
+    pygame.draw.polygon(pantalla, (95, 70, 120), pts)
+    pygame.draw.polygon(pantalla, (200, 160, 235), pts, 2)
+    veh = estado.get("vehiculos", {})
+    libres = veh.get("libre", 0)
+    texto(pantalla, fuente, str(sum(veh.values()) - libres), (c[0], c[1] + 3), BLANCO, centrado=True)
+    texto(pantalla, fuente, estado["nombre"], (c[0], c[1] + 28), BLANCO, centrado=True)
+    texto(pantalla, fuente, f"ok {estado.get('atendidos', 0)}  perd {estado.get('perdidos', 0)}",
+          (c[0], c[1] + 42), (200, 160, 235), centrado=True)
+
+
+def dibujar_nodos(pantalla, fuente, vista: Vista, red: Any, agentes: Mapping[str, Any]) -> Dict[str, Tuple[int, int]]:
+    """Dibuja cada nodo según su tipo y devuelve nombre → posición en pantalla (para los rayos)."""
+    posiciones: Dict[str, Tuple[int, int]] = {}
+    for nombre, nodo in red.nodos.items():
+        c = vista.a_pantalla(nodo.pos)
+        posiciones[nombre] = c
+        ag = agentes.get(nombre)
+        est = ag.estado_publico() if ag is not None else {"nombre": nombre}
+        if nodo.tipo == "externa":
+            pygame.draw.circle(pantalla, (60, 66, 80), c, 18)
+            pygame.draw.circle(pantalla, BLANCO, c, 18, 2)
+            texto(pantalla, fuente, "RED", c, BLANCO, centrado=True)
+            texto(pantalla, fuente, "externa", (c[0], c[1] + 28), GRIS, centrado=True)
+        elif nodo.tipo == "barra":
+            pygame.draw.circle(pantalla, GRIS, c, 6)
+        elif nodo.tipo == "generador":
+            dibujar_generador(pantalla, fuente, c, est)
+        elif nodo.tipo == "bateria":
+            dibujar_bateria(pantalla, fuente, c, est)
+        elif nodo.tipo == "estacion":
+            dibujar_estacion(pantalla, fuente, c, est)
+        elif nodo.tipo == "ciudad":
+            dibujar_ciudad(pantalla, fuente, c, est)
+    for nombre, ag in agentes.items():            # las flotas no están en la red: tienen su propia posición
+        if ag.rol == "flota":
+            c = vista.a_pantalla((ag.pos[0], ag.pos[1]))
+            posiciones[nombre] = c
+            dibujar_flota(pantalla, fuente, c, ag.estado_publico())
+    return posiciones
+
+
+# --- rayos de radio --------------------------------------------------------------------------------------
+def dibujar_rayos(pantalla: pygame.Surface, posiciones: Mapping[str, Tuple[int, int]], rayos: Sequence[Any],
+                  ocultos: Iterable[Performative] = (Performative.REFUSE,)) -> int:
+    """Cada mensaje es un rayo del emisor al receptor con un punto que viaja; se desvanece con su ttl.
+
+    Devuelve cuántos rayos dibujó. Se omiten los que no tienen posición (p. ej. copias al Monitor).
+    """
+    ocultos = set(ocultos)
+    n = 0
+    for b in rayos:
+        if b.performative in ocultos:
+            continue
+        a, c = posiciones.get(b.sender_name), posiciones.get(b.receiver_name)
+        if a is None or c is None or a == c:
+            continue
+        color = COLOR_POR_PERFORMATIVA.get(b.performative, COLOR_INFORM)
+        vida = max(0.0, min(1.0, b.ttl / b.max_ttl))
+        pygame.draw.line(pantalla, _mezclar(FONDO, color, 0.25 + 0.55 * vida), a, c, 1)
+        t = 1.0 - vida
+        pygame.draw.circle(pantalla, color, (int(a[0] + (c[0] - a[0]) * t), int(a[1] + (c[1] - a[1]) * t)), 4)
+        n += 1
+    return n

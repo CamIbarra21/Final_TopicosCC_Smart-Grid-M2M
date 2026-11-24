@@ -4,7 +4,7 @@ Trabajo final de **Tópicos en Ciencias de la Computación** (UPC), Alternativa 
 Sistema multiagente abierto y descentralizado en Python: generadores, baterías, estaciones de carga y flotas de
 vehículos eléctricos negocian energía con subastas FIPA-Contract-Net y deciden con MDP/POMDP.
 
-> Estado: **etapa 2** (agentes, subasta Contract-Net y política reactiva E1) sobre el entorno estocástico. Las demás etapas están descritas en `docs/decisiones.md`.
+> Estado: **etapa 2b** (visual mínima) sobre los agentes con subasta Contract-Net y política reactiva E1. Las demás etapas están descritas en `docs/decisiones.md`.
 
 ## Instalación
 
@@ -29,6 +29,16 @@ python -m sim.episodio --dias 1 --semilla 42
 python -m sim.episodio --config config/escenario_nube_13h.json --csv salida.csv
 ```
 
+## Ver la microrred (visor 2D)
+
+```bash
+python -m graphics.visor                                      # microrred por defecto
+python -m graphics.visor --config config/escenario_nube_13h.json --velocidad 4
+```
+
+Controles: `Espacio` pausa · `↑`/`↓` o `+`/`-` velocidad · `→` o `S` un sub-tick (en pausa) · `B` rayos de radio · `Esc`/`Q` salir.
+Sin pantalla (capturas y pruebas): `python -m graphics.visor --dummy --saltar-pasos 54 --max-frames 5 --captura f.png`.
+
 ## Estructura
 
 ```
@@ -38,6 +48,7 @@ market/        subasta FIPA-Contract-Net y liquidación física de la red
 agents/        generador, batería, estación, flota de VE, ciudad y monitor
 policies/      políticas de decisión intercambiables (E1 reactiva; E2/E3 en las etapas 3 y 4)
 sim/           ensamblado del sistema y episodios headless
+graphics/      visor 2D con PyGame (único paquete que lo importa; solo lee el estado)
 config/        escenarios en JSON (default.json; los escenarios heredan con "heredar")
 docs/          decisiones de diseño, formalización MDP/POMDP y diseño AEIO
 tests/         pytest

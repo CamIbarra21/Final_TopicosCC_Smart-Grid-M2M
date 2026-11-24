@@ -39,10 +39,12 @@ class Liquidacion:
         self.entorno = entorno
         self.dt_h = minutos_por_paso / 60.0
         self.registro: List[Dict[str, Any]] = []   # una fila por paso (la lee el Monitor)
+        self.ultimo: Any = None                    # ResultadoRed del último paso (lo lee el render)
 
     def liquidar(self, reloj: RelojSim, medidores: Medidores) -> Dict[str, Any]:
         lecturas = medidores.lecturas()
         res = self.entorno.despachar(lecturas)
+        self.ultimo = res
         tarifa = self.entorno.tarifa_actual()
         h = self.dt_h
         fila = {

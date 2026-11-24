@@ -1,0 +1,158 @@
+"""
+Visor 2D mínimo (etapa 2b): ventana PyGame que avanza la simulación y la dibuja SIN modificarla.
+
+    python -m graphics.visor                                   # microrred por defecto
+    python -m graphics.visor --config config/escenario_nube_13h.json --velocidad 4
+    python -m graphics.visor --dummy --saltar-pasos 54 --max-frames 5 --captura salida.png   # sin ventana
+
+Controles: Espacio pausa · ↑/+ y ↓/- velocidad · →/S avanza un sub-tick en pausa · B rayos · Esc/Q salir.
+Ritmo base: 1 paso de mercado = 1 s de reloj real (4 sub-ticks por segundo); la velocidad lo multiplica.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+from typing import Any, List, Optional
+
+import pygame
+
+from core.config import RUTA_DEFAULT, cargar_config
+from graphics.escena import (FONDO, Vista, dibujar_nodos, dibujar_nubes, dibujar_rayos, dibujar_red)
+from graphics.hud import Acumulados, dibujar_consola, dibujar_hud
+from sim.construir import Sistema, construir_sistema
+
+VELOCIDADES: List[float] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
+MAX_SUBTICKS_POR_FRAME = 64     # evita congelar la ventana a velocidades altas
+ALTO_HUD, ALTO_CONSOLA = 84, 110
+AYUDA = "Espacio: pausa   Arriba/Abajo o +/-: velocidad   Der/S: un sub-tick (en pausa)   B: rayos   Esc/Q: salir"
+
+
+class Visor:
+    def __init__(self, sistema: Sistema, ancho: int = 1280, alto: int = 820, velocidad: float = 1.0) -> None:
+        if not sistema.plataforma.visual:
+            raise ValueError("el sistema debe construirse con visual=True para guardar los rayos de radio")
+        self.sistema = sistema
+        pygame.init()
+        self.pantalla = pygame.display.set_mode((ancho, alto))
+        pygame.display.set_caption("Smart Grid M2M — microrred")
+        self.fuente = pygame.font.Font(None, 19)
+        self.fuente_grande = pygame.font.Font(None, 34)
+        self.rect_hud = pygame.Rect(0, 0, ancho, ALTO_HUD)
+        self.rect_mapa = pygame.Rect(0, ALTO_HUD, ancho, alto - ALTO_HUD - ALTO_CONSOLA)
+        self.rect_consola = pygame.Rect(0, alto - ALTO_CONSOLA, ancho, ALTO_CONSOLA)
+
+        agentes = sistema.plataforma.agents
+        puntos = [n.pos for n in sistema.entorno.red.nodos.values()]
+        puntos += [(a.pos[0], a.pos[1]) for a in agentes.values() if a.rol == "flota"]
+        self.vista = Vista(puntos, self.rect_mapa)
+
+        self.indice_velocidad = min(range(len(VELOCIDADES)), key=lambda i: abs(VELOCIDADES[i] - velocidad))
+        self.pausado = False
+        self.mostrar_rayos = True
+        self.salir = False
+        self._acum_subticks = 0.0
+        self._acumulados = Acumulados()
+
+    @property
+    def velocidad(self) -> float:
+        return VELOCIDADES[self.indice_velocidad]
+
+    # --- entrada ------------------------------------------------------------------------------------
+    def manejar_evento(self, ev: pygame.event.Event) -> None:
+        if ev.type == pygame.QUIT:
+            self.salir = True
+        elif ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_ESCAPE, pygame.K_q):
+                self.salir = True
+            elif ev.key == pygame.K_SPACE:
+                self.pausado = not self.pausado
+            elif ev.key in (pygame.K_UP, pygame.K_PLUS, pygame.K_KP_PLUS, pygame.K_EQUALS):
+                self.indice_velocidad = min(len(VELOCIDADES) - 1, self.indice_velocidad + 1)
+            elif ev.key in (pygame.K_DOWN, pygame.K_MINUS, pygame.K_KP_MINUS):
+                self.indice_velocidad = max(0, self.indice_velocidad - 1)
+            elif ev.key in (pygame.K_RIGHT, pygame.K_s) and self.pausado:
+                self.sistema.plataforma.step()
+            elif ev.key == pygame.K_b:
+                self.mostrar_rayos = not self.mostrar_rayos
+
+    # --- tiempo ---------------------------------------------------------------------------------------
+    def avanzar(self, dt_real: float) -> int:
+        """Avanza la simulación lo que corresponde a `dt_real` segundos de reloj real. Devuelve los sub-ticks dados."""
+        if self.pausado:
+            return 0
+        subticks_por_s = self.sistema.config.tiempo.subticks      # 1 paso = 1 s de reloj real a velocidad x1
+        self._acum_subticks += dt_real * subticks_por_s * self.velocidad
+        n = min(int(self._acum_subticks), MAX_SUBTICKS_POR_FRAME)
+        self._acum_subticks = 0.0 if n == MAX_SUBTICKS_POR_FRAME else self._acum_subticks - n
+        for _ in range(n):
+            self.sistema.plataforma.step()
+        return n
+
+    # --- dibujo -----------------------------------------------------------------------------------------
+    def dibujar(self) -> None:
+        s = self.sistema
+        p, ent = s.plataforma, s.entorno
+        liq = s.mercado.liquidacion
+        self._acumulados.actualizar(liq.registro)
+        self.pantalla.fill(FONDO)
+        dibujar_nubes(self.pantalla, self.vista, ent.estado().nubes)     # al fondo: no tapan líneas ni nodos
+        dibujar_red(self.pantalla, self.vista, ent.red, liq.ultimo)
+        posiciones = dibujar_nodos(self.pantalla, self.fuente, self.vista, ent.red, p.agents)
+        if self.mostrar_rayos:
+            dibujar_rayos(self.pantalla, posiciones, p.radio_beams)
+        ultima = liq.registro[-1] if liq.registro else {}
+        dibujar_hud(self.pantalla, self.fuente, self.fuente_grande, self.rect_hud, p.reloj, ent.estado(), ultima,
+                    self._acumulados, self.velocidad, self.pausado)
+        dibujar_consola(self.pantalla, self.fuente, self.rect_consola, list(p.console_logs), AYUDA)
+        pygame.display.flip()
+
+    def guardar_captura(self, ruta: str) -> None:
+        pygame.image.save(self.pantalla, ruta)
+
+    # --- bucle ------------------------------------------------------------------------------------------
+    def ejecutar(self, max_frames: Optional[int] = None, dt_fijo: Optional[float] = None,
+                 captura: Optional[str] = None) -> int:
+        """Corre hasta cerrar la ventana o hasta `max_frames`. `dt_fijo` evita depender del reloj real (tests)."""
+        reloj = pygame.time.Clock()
+        frames = 0
+        try:
+            while not self.salir and (max_frames is None or frames < max_frames):
+                for ev in pygame.event.get():
+                    self.manejar_evento(ev)
+                dt = dt_fijo if dt_fijo is not None else reloj.tick(60) / 1000.0
+                self.avanzar(dt)
+                self.dibujar()
+                frames += 1
+            if captura:
+                self.guardar_captura(captura)
+        finally:
+            pygame.quit()
+        return frames
+
+
+def main(argv: Optional[list] = None) -> None:
+    ap = argparse.ArgumentParser(description="Visor 2D mínimo de la microrred")
+    ap.add_argument("--config", default=str(RUTA_DEFAULT))
+    ap.add_argument("--semilla", type=int, default=None)
+    ap.add_argument("--velocidad", type=float, default=1.0, help="uno de " + ", ".join(f"{v:g}" for v in VELOCIDADES))
+    ap.add_argument("--saltar-pasos", type=int, default=0, help="avanza N pasos antes de abrir (útil para capturas)")
+    ap.add_argument("--max-frames", type=int, default=None)
+    ap.add_argument("--captura", default=None, help="guarda un PNG del último fotograma")
+    ap.add_argument("--dummy", action="store_true", help="sin ventana (SDL_VIDEODRIVER=dummy)")
+    a = ap.parse_args(argv)
+    if a.dummy:
+        os.environ["SDL_VIDEODRIVER"] = "dummy"
+
+    config = cargar_config(Path(a.config))
+    if a.semilla is not None:
+        config = config.con_semilla(a.semilla)
+    sistema = construir_sistema(config, visual=True)
+    sistema.run_pasos(a.saltar_pasos)
+    visor = Visor(sistema, velocidad=a.velocidad)
+    visor.ejecutar(max_frames=a.max_frames, dt_fijo=(1 / 30 if a.dummy else None), captura=a.captura)
+
+
+if __name__ == "__main__":
+    main()

@@ -82,6 +82,15 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
 - **Límites declarados:** una sola ronda por paso (lo reservado y no adjudicado se pierde); si una línea satura, la estación no
   se entera de su ENS (el Monitor sí); no hay agentes de red.
 
+## 13. Visual mínima (etapa 2b)
+- **Render solo lectura:** `graphics/` es el único paquete con PyGame y lee `estado_publico()` de cada agente, `entorno.estado()`,
+  los rayos de radio y la liquidación; un test verifica que dibujar no cambia las métricas.
+- **Ritmo:** a velocidad x1, 1 paso de mercado = 1 s de reloj real (4 sub-ticks/s); la velocidad (x0,5 … x32) lo multiplica, con tope de
+  64 sub-ticks por fotograma. Los rayos envejecen con el tiempo de simulación, no con el real (en pausa se quedan visibles).
+- **Controles de 2b:** Espacio, Arriba/Abajo (o +/-), Der/S (un sub-tick en pausa), B (rayos), Esc/Q. El resto va en la etapa 6.
+- **Lectura del mapa:** estación `c+q` = VE cargando + en cola; batería con borde verde = vende, azul = compra; línea roja = saturada;
+  rayos: azul CFP, amarillo PROPOSE, verde ACCEPT, rojo REJECT/FAILURE, gris INFORM (los REFUSE y las copias al Monitor no se dibujan).
+
 ## Ajustes al plan de etapas
 - **Etapa 1 (entorno):** API de eventos `env.disparar_evento(tipo, **params)` con `nube` (posición, velocidad y sombra sobre
   paneles), `pico_trafico` (multiplica λ durante un tiempo), `falla_generador`, `cambio_tarifa`, `ruido_sensores`.
