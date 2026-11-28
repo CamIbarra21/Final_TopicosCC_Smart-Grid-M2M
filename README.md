@@ -32,6 +32,20 @@ python -m sim.episodio --config config/escenario_congestion.json --politica-flot
 python -m decision.calibracion --semillas 1 2 3 4 5                       # recalibra los precios de mercado del MDP
 ```
 
+## Experimentos (sin pantalla)
+
+```bash
+python -m experiments.run_experiments --episodios 2 --headless              # humo rápido (suite "politicas")
+python -m experiments.run_experiments --suite todo --episodios 30           # corrida completa: >= 30 episodios por configuración
+python -m experiments.run_experiments --suite gamma --episodios 30 --workers 4
+```
+
+Suites: `politicas` (E1/E2/E3 y combinaciones, escenario por defecto y de congestión), `gamma` (γ ∈ {0,5, 0,9, 0,99}), `ruido`
+(σ del sensor de cola, con la flota conociendo o no el σ real), `clima` (por defecto vs nube + pico + falla) y `demanda` (llegadas de VE ×1, ×2, ×3).
+Todas las configuraciones usan las mismas semillas (diseño pareado) y el resultado no depende de `--workers`. Salidas en
+`experiments/results/<suite>/` (no se versionan): `episodios.csv`, `resumen.csv` (media, desviación, IC 95 %), `pruebas_t.csv` (t pareada contra la
+base), `manifiesto.json`, `log.txt` y los gráficos PNG.
+
 ## Ver la microrred (visor 2D)
 
 ```bash
@@ -55,6 +69,7 @@ agents/        generador, batería, estación, flota de VE, ciudad y monitor
 policies/      políticas de decisión intercambiables (E1 reactiva; E2 y E3 usan `decision/`)
 decision/      MDP (Value/Policy Iteration), batería E2 y flota E3 (creencia bayesiana + QMDP)
 sim/           ensamblado del sistema y episodios headless
+experiments/   suites de experimentos, métricas, estadística y gráficos (resultados en experiments/results/)
 graphics/      visor 2D con PyGame (único paquete que lo importa; solo lee el estado)
 config/        escenarios en JSON (default.json; los escenarios heredan con "heredar")
 docs/          decisiones de diseño, formalización MDP/POMDP y diseño AEIO

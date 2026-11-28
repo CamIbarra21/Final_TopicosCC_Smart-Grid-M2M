@@ -159,6 +159,30 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
 - **Limitaciones:** T no aprendida; la flota usa una creencia por estación sin correlación entre estaciones; los parámetros de costo
   (`espera_pasos`, `prob_abandono`) son supuestos del modelo; el VE no considera su SoC al elegir (solo orden de estaciones).
 
+## 16. Experimentos (etapa 5)
+- **Diseño:** `experiments/` (sin PyGame). Una *configuración* varía política de batería (E1/E2), γ, política de flota (E1/E3), σ real del sensor de
+  cola, σ que la flota asume, escenario y demanda. Todas las configuraciones de una suite usan las **mismas semillas** (`1000…1029`): comparación
+  **pareada**. 30 episodios de 1 día por configuración. Resultado idéntico con 1 o más procesos (hay test).
+- **Estadística:** media, desviación, IC 95 % (t de Student), **t pareada** de cada tratamiento contra su base (E1/E1 o E1), Welch como control y d de Cohen.
+  Con 29 pruebas simultáneas algún p<0,05 puede ser azar: se reportan p-valores sin corrección y se comentan solo los efectos grandes y consistentes.
+- **Métricas:** costo neto de red, ENS y pasos con apagón, recorte renovable, autoconsumo (1 − importación/consumo), precio medio de adjudicación,
+  VE perdidos, espera media, ciclos equivalentes de batería (energía almacenada + extraída / 2·capacidad), entropía media de la creencia y mensajes.
+  **Costo total** = costo neto de red + 5·ENS(kWh) + 20·VE perdidos + 1·espera total (pasos); los pesos son supuestos en `config/default.json → experimentos`.
+  El bienestar social se define como −costo total. No se midió el ingreso por agente (el dinero interno solo se registra como valor de los contratos).
+- **Resultados reales (30 episodios, escenario por defecto salvo indicación):**
+  - *E2 (batería) NO supera a E1:* costo total E1 953 ± 345; E2 γ=0,5: 1 295; γ=0,9: 1 261; γ=0,99: 1 131 (todas p < 1e-12 contra E1). Sí se reproduce el efecto
+    de γ: mayor γ → menor costo y la batería guarda energía para el pico (en `gamma/trayectoria_soc_precio.png`, γ=0,5 y 0,9 venden de madrugada, γ=0,99 espera hasta las 18:00).
+    Las baterías casi no cargan en ninguna política (0,41 ciclos E1, 0,22 E2): la subasta rara vez les consigue energía barata, que es la limitación *price taker* de §14.
+  - *E3 (flota) ayuda cuando hay congestión:* en `escenario_congestion` la espera media baja de 1,11 a 0,92 pasos (−17 %, p = 6e-8) y la ENS de 50,6 a 42,7 kWh (p = 0,04);
+    los VE perdidos no cambian (2,17 → 2,13, p = 0,88). En el escenario por defecto E3 empeora levemente la espera (0,08 → 0,11, p = 0,005): sin congestión solo agrega costo de consulta.
+  - *Ruido del sensor:* la espera de E3 sube de 0,91 (σ=0,05) a 1,00 (σ=0,5), siempre por debajo de E1; la entropía media de la creencia sube de 0,26 a 1,23 bits. Si la flota
+    asume σ=0,15 con σ real 0,5 queda **sobreconfiada** (entropía 0,72 en vez de 1,23) y sale casi igual de bien: E3 es robusta al desajuste del modelo del sensor.
+  - *Demanda:* a ×2 y ×3 el costo de E2+E3 no se distingue del de E1 (p = 0,19 y 0,14) y la ENS baja (−21 y −41 kWh, p < 0,01); con más demanda la batería importa más.
+  - *Clima:* con nube + pico + falla (`nube`) E2+E3 cuesta más que E1 (+126, p = 2e-5) y la ENS no cambia significativamente.
+- **Costo de mensajes:** E3 agrega ~1 700 mensajes/día (consultas y respuestas); E2 reduce los mensajes (3 030 → 2 120) porque la batería ofrece menos.
+- **Limitaciones:** no se barre el número de agentes (la red fija sus nodos en la configuración); un solo día por episodio; sin corrección por comparaciones múltiples;
+  el costo total depende de pesos supuestos; la variabilidad del clima se limita a 3 escenarios.
+
 ## Ajustes al plan de etapas
 - **Etapa 1 (entorno):** API de eventos `env.disparar_evento(tipo, **params)` con `nube` (posición, velocidad y sombra sobre
   paneles), `pico_trafico` (multiplica λ durante un tiempo), `falla_generador`, `cambio_tarifa`, `ruido_sensores`.

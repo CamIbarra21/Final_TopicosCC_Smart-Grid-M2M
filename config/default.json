@@ -101,6 +101,11 @@
     "factor_venta_min": 0.8,
     "factor_carga_max": 0.6
   },
+  "experimentos": {
+    "episodios": 30,
+    "semilla_base": 1000,
+    "costo_total": { "valor_ens_kwh": 5.0, "penalizacion_ve": 20.0, "costo_espera_paso": 1.0 }
+  },
   "politica_pomdp": {
     "gamma": 0.9,
     "tolerancia": 1e-8,

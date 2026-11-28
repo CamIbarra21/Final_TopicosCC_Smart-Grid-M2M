@@ -23,6 +23,7 @@ class BateriaAgent(AgenteEnergia):
         self.decision = DecisionBateria("mantener")
         self._vendido_kwh = 0.0
         self._comprado_kwh = 0.0
+        self.energia_ciclada_kwh = 0.0    # energía almacenada + extraída (para medir el desgaste)
 
     def setup(self) -> None:
         super().setup()
@@ -60,6 +61,7 @@ class BateriaAgent(AgenteEnergia):
         c = self.cfg
         # Eficiencia por sentido: cargar guarda kWh·η; entregar un kWh gasta 1/η kWh de la batería.
         self.soc += (self._comprado_kwh * c.eficiencia - self._vendido_kwh / c.eficiencia) / c.capacidad_kwh
+        self.energia_ciclada_kwh += self._comprado_kwh * c.eficiencia + self._vendido_kwh / c.eficiencia
         self.soc = min(1.0, max(0.0, self.soc))   # solo corrige errores de redondeo: los límites ya se respetan al ofertar
         self.escribir_medidor((self._vendido_kwh - self._comprado_kwh) / self.dt_h)
 
@@ -80,4 +82,5 @@ class BateriaAgent(AgenteEnergia):
 
     def estado_publico(self) -> dict:
         return {"nombre": self.local_name, "rol": self.rol, "soc": self.soc, "modo": self.decision.modo,
-                "kwh": self.decision.kwh}
+                "kwh": self.decision.kwh,
+                "ciclos_equivalentes": self.energia_ciclada_kwh / (2.0 * self.cfg.capacidad_kwh)}
