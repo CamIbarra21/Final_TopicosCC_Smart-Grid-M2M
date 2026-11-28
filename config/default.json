@@ -1,0 +1,156 @@
+{
+  "semilla": 42,
+  "tiempo": {
+    "minutos_por_paso": 15,
+    "pasos_por_dia": 96,
+    "subticks": 4,
+    "dt_subtick": 0.25
+  },
+  "clima": {
+    "irradiancia_max_wm2": 1000,
+    "hora_amanecer": 6.0,
+    "hora_ocaso": 18.0,
+    "ruido_proceso": 0.05,
+    "nubosidad": {
+      "estados": ["despejado", "parcial", "nublado"],
+      "factores": [1.0, 0.5, 0.15],
+      "matriz": [
+        [0.90, 0.09, 0.01],
+        [0.10, 0.80, 0.10],
+        [0.02, 0.13, 0.85]
+      ],
+      "estado_inicial": 0
+    },
+    "viento": { "media_ms": 6.0, "phi": 0.9, "sigma_ms": 1.5 },
+    "eolica": { "v_arranque": 3.0, "v_nominal": 12.0, "v_corte": 25.0 },
+    "solar": { "irradiancia_ref_wm2": 1000 }
+  },
+  "movilidad": {
+    "zonas": ["Flota_1", "Flota_2", "Flota_3"],
+    "lambda_base_por_hora": 0.6,
+    "picos": [
+      { "hora": 8.0, "ancho": 1.0, "amplitud": 2.5 },
+      { "hora": 19.0, "ancho": 1.2, "amplitud": 3.0 }
+    ],
+    "soc_beta": { "a": 2.0, "b": 3.5 }
+  },
+  "tarifas": {
+    "tramos": [
+      { "desde": 0, "hasta": 6, "nivel": "valle" },
+      { "desde": 6, "hasta": 18, "nivel": "normal" },
+      { "desde": 18, "hasta": 22, "nivel": "pico" },
+      { "desde": 22, "hasta": 24, "nivel": "normal" }
+    ],
+    "precio_compra": { "valle": 0.35, "normal": 0.60, "pico": 1.10 },
+    "factor_venta": 0.5
+  },
+  "ruido": { "irradiancia_rel": 0.05, "viento_ms": 0.5, "lectura_cola": 0.15 },
+  "red": {
+    "nodos": [
+      { "nombre": "Red_Externa", "tipo": "externa", "pos": [500, 40] },
+      { "nombre": "Barra_Central", "tipo": "barra", "pos": [500, 190] },
+      { "nombre": "Barra_Gen", "tipo": "barra", "pos": [230, 300] },
+      { "nombre": "Barra_Ciudad", "tipo": "barra", "pos": [500, 400] },
+      { "nombre": "Barra_Mov", "tipo": "barra", "pos": [780, 300] },
+      { "nombre": "Gen_Solar_1", "tipo": "generador", "pos": [90, 180] },
+      { "nombre": "Gen_Solar_2", "tipo": "generador", "pos": [90, 300] },
+      { "nombre": "Gen_Solar_3", "tipo": "generador", "pos": [130, 430] },
+      { "nombre": "Gen_Eolico_1", "tipo": "generador", "pos": [320, 160] },
+      { "nombre": "Bat_1", "tipo": "bateria", "pos": [290, 400] },
+      { "nombre": "Ciudad", "tipo": "ciudad", "pos": [500, 560] },
+      { "nombre": "Bat_2", "tipo": "bateria", "pos": [640, 500] },
+      { "nombre": "Est_1", "tipo": "estacion", "pos": [760, 470] },
+      { "nombre": "Est_2", "tipo": "estacion", "pos": [900, 360] },
+      { "nombre": "Est_3", "tipo": "estacion", "pos": [900, 220] },
+      { "nombre": "Bat_3", "tipo": "bateria", "pos": [700, 160] }
+    ],
+    "lineas": [
+      { "a": "Red_Externa", "b": "Barra_Central", "capacidad_kw": 800 },
+      { "a": "Barra_Central", "b": "Barra_Gen", "capacidad_kw": 450 },
+      { "a": "Barra_Central", "b": "Barra_Ciudad", "capacidad_kw": 300 },
+      { "a": "Barra_Central", "b": "Barra_Mov", "capacidad_kw": 300 },
+      { "a": "Barra_Gen", "b": "Gen_Solar_1", "capacidad_kw": 220 },
+      { "a": "Barra_Gen", "b": "Gen_Solar_2", "capacidad_kw": 220 },
+      { "a": "Barra_Gen", "b": "Gen_Solar_3", "capacidad_kw": 220 },
+      { "a": "Barra_Gen", "b": "Gen_Eolico_1", "capacidad_kw": 180 },
+      { "a": "Barra_Gen", "b": "Bat_1", "capacidad_kw": 120 },
+      { "a": "Barra_Ciudad", "b": "Ciudad", "capacidad_kw": 250 },
+      { "a": "Barra_Ciudad", "b": "Bat_2", "capacidad_kw": 120 },
+      { "a": "Barra_Mov", "b": "Est_1", "capacidad_kw": 150 },
+      { "a": "Barra_Mov", "b": "Est_2", "capacidad_kw": 150 },
+      { "a": "Barra_Mov", "b": "Est_3", "capacidad_kw": 150 },
+      { "a": "Barra_Mov", "b": "Bat_3", "capacidad_kw": 120 }
+    ],
+    "carga_base_kw": {
+      "Ciudad": [60, 55, 52, 50, 52, 60, 80, 105, 115, 110, 105, 105,
+                 110, 110, 108, 110, 120, 145, 185, 200, 190, 150, 100, 75]
+    }
+  },
+  "visual": {
+    "segundos_por_paso": 2.0
+  },
+  "mercado": {
+    "modo_subasta": "first_price",
+    "kwh_minimo": 0.1,
+    "factor_urgencia": 0.3,
+    "margen_tope": 0.15,
+    "factor_precio_ciudad": 1.0
+  },
+  "politica_reactiva": {
+    "niveles_venta": ["pico"],
+    "factor_venta_min": 0.8,
+    "factor_carga_max": 0.6
+  },
+  "experimentos": {
+    "episodios": 30,
+    "semilla_base": 1000,
+    "costo_total": { "valor_ens_kwh": 5.0, "penalizacion_ve": 20.0, "costo_espera_paso": 1.0 }
+  },
+  "politica_pomdp": {
+    "gamma": 0.9,
+    "tolerancia": 1e-8,
+    "ruido_sensor": 0.15,
+    "persistencia": 0.7,
+    "sesgo_pico": 1.5,
+    "costo_espera": 1.0,
+    "costo_distancia": 0.5,
+    "penalizacion_abandono": 10.0,
+    "espera_pasos": [0.0, 1.0, 3.0],
+    "prob_abandono": [0.0, 0.1, 0.5],
+    "descartar_peores": false
+  },
+  "politica_mdp": {
+    "gamma": 0.99,
+    "tolerancia": 1e-8,
+    "metodo": "value_iteration",
+    "niveles_soc": 11,
+    "prob_tarifa": 0.85,
+    "costo_degradacion": 0.02,
+    "precios_mercado": { "valle": 0.23, "normal": 0.39, "pico": 0.93 }
+  },
+  "agentes": {
+    "generadores": [
+      { "nombre": "Gen_Solar_1", "tipo": "solar", "potencia_kw": 200, "costo_marginal": 0.03, "margen_oferta": 0.3, "factor_confianza": 0.95 },
+      { "nombre": "Gen_Solar_2", "tipo": "solar", "potencia_kw": 200, "costo_marginal": 0.03, "margen_oferta": 0.3, "factor_confianza": 0.95 },
+      { "nombre": "Gen_Solar_3", "tipo": "solar", "potencia_kw": 200, "costo_marginal": 0.03, "margen_oferta": 0.3, "factor_confianza": 0.95 },
+      { "nombre": "Gen_Eolico_1", "tipo": "eolico", "potencia_kw": 160, "costo_marginal": 0.05, "margen_oferta": 0.3, "factor_confianza": 0.90 }
+    ],
+    "baterias": [
+      { "nombre": "Bat_1", "capacidad_kwh": 250, "potencia_kw": 120, "eficiencia": 0.95, "soc_inicial": 0.5, "soc_min": 0.2, "soc_max": 0.9, "margen_oferta": 0.3 },
+      { "nombre": "Bat_2", "capacidad_kwh": 250, "potencia_kw": 120, "eficiencia": 0.95, "soc_inicial": 0.5, "soc_min": 0.2, "soc_max": 0.9, "margen_oferta": 0.3 },
+      { "nombre": "Bat_3", "capacidad_kwh": 250, "potencia_kw": 120, "eficiencia": 0.95, "soc_inicial": 0.5, "soc_min": 0.2, "soc_max": 0.9, "margen_oferta": 0.3 }
+    ],
+    "estaciones": [
+      { "nombre": "Est_1", "puertos": 3, "kw_por_puerto": 50, "stock_max_kwh": 150, "max_cola": 6 },
+      { "nombre": "Est_2", "puertos": 3, "kw_por_puerto": 50, "stock_max_kwh": 150, "max_cola": 6 },
+      { "nombre": "Est_3", "puertos": 3, "kw_por_puerto": 50, "stock_max_kwh": 150, "max_cola": 6 }
+    ],
+    "flotas": [
+      { "nombre": "Flota_1", "zona": "Flota_1", "n_ve": 8, "capacidad_kwh": 40, "soc_objetivo": 0.9, "soc_critico": 0.2, "paciencia_pasos": 4, "pos": [700, 560] },
+      { "nombre": "Flota_2", "zona": "Flota_2", "n_ve": 8, "capacidad_kwh": 40, "soc_objetivo": 0.9, "soc_critico": 0.2, "paciencia_pasos": 4, "pos": [980, 420] },
+      { "nombre": "Flota_3", "zona": "Flota_3", "n_ve": 8, "capacidad_kwh": 40, "soc_objetivo": 0.9, "soc_critico": 0.2, "paciencia_pasos": 4, "pos": [960, 140] }
+    ],
+    "ciudades": ["Ciudad"]
+  },
+  "eventos": []
+}
