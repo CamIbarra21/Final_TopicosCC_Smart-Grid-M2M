@@ -1,15 +1,12 @@
 """
-Dibujo del mapa: red, nodos, nubes y rayos de radio. Son funciones que reciben una `Surface` y datos
-de SOLO LECTURA; no guardan estado ni tocan la simulación.
+Dibujo del mapa: red, nodos, nubes y rayos de radio. Son funciones que reciben una `Surface` y partes de la
+INSTANTÁNEA de `sim.simulacion.Simulacion` (dicts simples, ver docs/api_frontend.md); no tocan la simulación.
 """
 from __future__ import annotations
 
-import math
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import pygame
-
-from core.acl import COLOR_POR_PERFORMATIVA, Performative
 
 Color = Tuple[int, int, int]
 Punto = Tuple[float, float]
@@ -22,7 +19,6 @@ CELESTE: Color = (110, 205, 235)
 VERDE: Color = (95, 230, 130)
 ROJO: Color = (255, 95, 95)
 AZUL: Color = (90, 160, 255)
-COLOR_INFORM: Color = (170, 190, 215)
 
 
 class Vista:
@@ -38,6 +34,13 @@ class Vista:
         # centrado dentro del rectángulo
         self.ox = rect.x + (rect.width - dx * self.escala) / 2
         self.oy = rect.y + (rect.height - dy * self.escala) / 2
+
+    @classmethod
+    def para(cls, snap: Mapping[str, Any], rect: pygame.Rect) -> "Vista":
+        """Vista que encaja todos los nodos de la red y las flotas de una instantánea."""
+        puntos = [(n["x"], n["y"]) for n in snap["red"]["nodos"]]
+        puntos += [(a["x"], a["y"]) for a in snap["agentes"] if a.get("rol") == "flota"]
+        return cls(puntos, rect)
 
     def a_pantalla(self, p: Punto) -> Tuple[int, int]:
         return (int(self.ox + (p[0] - self.min_x) * self.escala), int(self.oy + (p[1] - self.min_y) * self.escala))
@@ -68,25 +71,23 @@ def texto(pantalla: pygame.Surface, fuente: pygame.font.Font, s: str, pos: Tuple
 
 
 # --- red --------------------------------------------------------------------------------------------
-def dibujar_red(pantalla: pygame.Surface, vista: Vista, red: Any, resultado: Optional[Any]) -> None:
-    """Líneas del árbol; el color y el grosor siguen la utilización del último paso liquidado."""
-    flujos = resultado.flujos_kw if resultado is not None else {}
-    for hijo, linea in red.lineas.items():
-        u = abs(flujos.get(hijo, 0.0)) / linea.capacidad_kw
-        saturada = resultado is not None and hijo in resultado.saturadas
-        color = ROJO if saturada else color_utilizacion(u)
-        a = vista.a_pantalla(red.nodos[linea.padre].pos)
-        b = vista.a_pantalla(red.nodos[hijo].pos)
-        pygame.draw.line(pantalla, color, a, b, 2 + int(4 * min(u, 1.0)))
+def dibujar_red(pantalla: pygame.Surface, vista: Vista, red: Mapping[str, Any]) -> None:
+    """Líneas del árbol (`instantanea["red"]`); color y grosor siguen el `uso` del último paso liquidado."""
+    pos = {n["nombre"]: (n["x"], n["y"]) for n in red["nodos"]}
+    for ln in red["lineas"]:
+        u = ln["uso"]
+        color = ROJO if ln["saturada"] else color_utilizacion(u)
+        pygame.draw.line(pantalla, color, vista.a_pantalla(pos[ln["hasta"]]), vista.a_pantalla(pos[ln["desde"]]),
+                         2 + int(4 * min(u, 1.0)))
 
 
-def dibujar_nubes(pantalla: pygame.Surface, vista: Vista, nubes: Sequence[Tuple[float, float, float, float]]) -> None:
-    """Nubes del entorno como círculos translúcidos (radio y opacidad reales)."""
-    for x, y, radio, opacidad in nubes:
-        r = max(4, int(radio * vista.escala))
+def dibujar_nubes(pantalla: pygame.Surface, vista: Vista, nubes: Sequence[Mapping[str, float]]) -> None:
+    """Nubes del entorno (`instantanea["entorno"]["nubes"]`) como círculos translúcidos (radio y opacidad reales)."""
+    for n in nubes:
+        r = max(4, int(n["radio"] * vista.escala))
         capa = pygame.Surface((2 * r, 2 * r), pygame.SRCALPHA)
-        pygame.draw.circle(capa, (190, 200, 215, int(95 * opacidad)), (r, r), r)
-        cx, cy = vista.a_pantalla((x, y))
+        pygame.draw.circle(capa, (190, 200, 215, int(95 * n["opacidad"])), (r, r), r)
+        cx, cy = vista.a_pantalla((n["x"], n["y"]))
         pantalla.blit(capa, (cx - r, cy - r))
 
 
@@ -156,38 +157,42 @@ def dibujar_flota(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any
     libres = veh.get("libre", 0)
     texto(pantalla, fuente, str(sum(veh.values()) - libres), (c[0], c[1] + 3), BLANCO, centrado=True)
     texto(pantalla, fuente, estado["nombre"], (c[0], c[1] + 28), BLANCO, centrado=True)
-    texto(pantalla, fuente, f"ok {estado.get('atendidos', 0)}  perd {estado.get('perdidos', 0)}",
-          (c[0], c[1] + 42), (200, 160, 235), centrado=True)
+    pie = f"ok {estado.get('atendidos', 0)}  perd {estado.get('perdidos', 0)}"
+    if estado.get("creencias"):
+        pie += f"  H {estado.get('entropia_media', 0.0):.2f}"     # incertidumbre de la creencia (E3)
+    texto(pantalla, fuente, pie, (c[0], c[1] + 42), (200, 160, 235), centrado=True)
 
 
-def dibujar_nodos(pantalla, fuente, vista: Vista, red: Any, agentes: Mapping[str, Any]) -> Dict[str, Tuple[int, int]]:
+def dibujar_nodos(pantalla, fuente, vista: Vista, red: Mapping[str, Any],
+                  agentes: Sequence[Mapping[str, Any]]) -> Dict[str, Tuple[int, int]]:
     """Dibuja cada nodo según su tipo y devuelve nombre → posición en pantalla (para los rayos)."""
     posiciones: Dict[str, Tuple[int, int]] = {}
-    for nombre, nodo in red.nodos.items():
-        c = vista.a_pantalla(nodo.pos)
+    por_nombre = {a["nombre"]: a for a in agentes}
+    for nodo in red["nodos"]:
+        nombre, tipo = nodo["nombre"], nodo["tipo"]
+        c = vista.a_pantalla((nodo["x"], nodo["y"]))
         posiciones[nombre] = c
-        ag = agentes.get(nombre)
-        est = ag.estado_publico() if ag is not None else {"nombre": nombre}
-        if nodo.tipo == "externa":
+        est = por_nombre.get(nombre, {"nombre": nombre})
+        if tipo == "externa":
             pygame.draw.circle(pantalla, (60, 66, 80), c, 18)
             pygame.draw.circle(pantalla, BLANCO, c, 18, 2)
             texto(pantalla, fuente, "RED", c, BLANCO, centrado=True)
             texto(pantalla, fuente, "externa", (c[0], c[1] + 28), GRIS, centrado=True)
-        elif nodo.tipo == "barra":
+        elif tipo == "barra":
             pygame.draw.circle(pantalla, GRIS, c, 6)
-        elif nodo.tipo == "generador":
+        elif tipo == "generador":
             dibujar_generador(pantalla, fuente, c, est)
-        elif nodo.tipo == "bateria":
+        elif tipo == "bateria":
             dibujar_bateria(pantalla, fuente, c, est)
-        elif nodo.tipo == "estacion":
+        elif tipo == "estacion":
             dibujar_estacion(pantalla, fuente, c, est)
-        elif nodo.tipo == "ciudad":
+        elif tipo == "ciudad":
             dibujar_ciudad(pantalla, fuente, c, est)
-    for nombre, ag in agentes.items():            # las flotas no están en la red: tienen su propia posición
-        if ag.rol == "flota":
-            c = vista.a_pantalla((ag.pos[0], ag.pos[1]))
-            posiciones[nombre] = c
-            dibujar_flota(pantalla, fuente, c, ag.estado_publico())
+    for ag in agentes:                            # las flotas no están en la red: tienen su propia posición
+        if ag.get("rol") == "flota":
+            c = vista.a_pantalla((ag["x"], ag["y"]))
+            posiciones[ag["nombre"]] = c
+            dibujar_flota(pantalla, fuente, c, ag)
     return posiciones
 
 
@@ -202,29 +207,33 @@ def dibujar_leyenda(pantalla: pygame.Surface, fuente: pygame.font.Font, pos: Tup
 
 
 # --- rayos de radio --------------------------------------------------------------------------------------
-def dibujar_rayos(pantalla: pygame.Surface, posiciones: Mapping[str, Tuple[int, int]], rayos: Sequence[Any],
-                  ocultos: Iterable[Performative] = (Performative.REFUSE,),
-                  resaltado: Optional[Any] = None) -> List[Tuple[Tuple[int, int], Any]]:
-    """Cada mensaje es un rayo del emisor al receptor con un punto que viaja; se desvanece con su ttl.
+def clave_mensaje(m: Mapping[str, Any]) -> Tuple[Any, ...]:
+    """Identidad de un mensaje entre instantáneas (cada instantánea trae dicts nuevos)."""
+    return (m["de"], m["para"], m["tipo"], m["conversacion"], m["t_envio"])
 
-    Devuelve [(posición de la bolita, rayo)] de lo dibujado, para poder inspeccionarlo con el ratón. Se omiten
-    los que no tienen posición (p. ej. copias al Monitor). `resaltado` dibuja un aro alrededor de esa bolita.
+
+def dibujar_rayos(pantalla: pygame.Surface, posiciones: Mapping[str, Tuple[int, int]],
+                  mensajes: Sequence[Mapping[str, Any]], ocultos: Iterable[str] = ("REFUSE",),
+                  resaltado: Optional[Tuple[Any, ...]] = None) -> List[Tuple[Tuple[int, int], Mapping[str, Any]]]:
+    """Cada mensaje es un rayo del emisor al receptor con un punto que viaja según su `progreso` (0 → 1).
+
+    Devuelve [(posición de la bolita, mensaje)] de lo dibujado, para poder inspeccionarlo con el ratón. Se omiten
+    los que no tienen posición (p. ej. copias al Monitor). `resaltado` (una `clave_mensaje`) dibuja un aro.
     """
     ocultos = set(ocultos)
-    puntos: List[Tuple[Tuple[int, int], Any]] = []
-    for b in rayos:
-        if b.performative in ocultos:
+    puntos: List[Tuple[Tuple[int, int], Mapping[str, Any]]] = []
+    for m in mensajes:
+        if m["tipo"] in ocultos:
             continue
-        a, c = posiciones.get(b.sender_name), posiciones.get(b.receiver_name)
+        a, c = posiciones.get(m["de"]), posiciones.get(m["para"])
         if a is None or c is None or a == c:
             continue
-        color = COLOR_POR_PERFORMATIVA.get(b.performative, COLOR_INFORM)
-        vida = max(0.0, min(1.0, b.ttl / b.max_ttl))
-        pygame.draw.line(pantalla, _mezclar(FONDO, color, 0.25 + 0.55 * vida), a, c, 1)
-        t = 1.0 - vida
+        color = tuple(m["color"])
+        t = m["progreso"]
+        pygame.draw.line(pantalla, _mezclar(FONDO, color, 0.25 + 0.55 * (1.0 - t)), a, c, 1)
         p = (int(a[0] + (c[0] - a[0]) * t), int(a[1] + (c[1] - a[1]) * t))
         pygame.draw.circle(pantalla, color, p, 4)
-        if resaltado is b:
+        if resaltado is not None and clave_mensaje(m) == resaltado:
             pygame.draw.circle(pantalla, BLANCO, p, 9, 2)
-        puntos.append((p, b))
+        puntos.append((p, m))
     return puntos

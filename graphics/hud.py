@@ -1,7 +1,6 @@
 """HUD superior (hora, precio, clima, balance, apagones) y consola inferior. Solo lectura."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any, Dict, Sequence, Tuple
 
 import pygame
@@ -11,69 +10,53 @@ from graphics.escena import AMARILLO, AZUL, BLANCO, CELESTE, GRIS, ROJO, VERDE, 
 COLOR_NIVEL = {"valle": VERDE, "normal": BLANCO, "pico": ROJO}
 
 
-@dataclass
-class Acumulados:
-    """Totales del episodio que muestra el HUD; el visor los actualiza incrementalmente."""
-
-    pasos_liquidados: int = 0
-    ens_kwh: float = 0.0
-    curtailment_kwh: float = 0.0
-    costo_neto: float = 0.0
-    ve_perdidos: float = 0.0
-
-    def actualizar(self, registro: Sequence[Dict[str, Any]]) -> None:
-        for fila in registro[self.pasos_liquidados:]:
-            self.ens_kwh += fila["ens_kwh"]
-            self.curtailment_kwh += fila["curtailment_kwh"]
-            self.costo_neto += fila["costo_importacion"] - fila["ingreso_exportacion"]
-        self.pasos_liquidados = len(registro)
-
-
 def dibujar_hud(pantalla: pygame.Surface, fuente: pygame.font.Font, fuente_grande: pygame.font.Font,
-                rect: pygame.Rect, reloj: Any, estado: Any, ultima: Dict[str, Any], acum: Acumulados,
-                velocidad: float, pausado: bool, segundos_por_paso: float, politica: str = "E1 reactiva") -> None:
+                rect: pygame.Rect, snap: Dict[str, Any], velocidad: float, pausado: bool,
+                segundos_por_paso: float) -> None:
+    """Barra superior a partir de la instantánea de `Simulacion` (tiempo, entorno, último paso, acumulados)."""
+    tiempo, estado, ultima, acum = snap["tiempo"], snap["entorno"], snap["ultimo_paso"] or {}, snap["acumulados"]
     pygame.draw.rect(pantalla, (24, 30, 42), rect)
     pygame.draw.line(pantalla, GRIS, rect.bottomleft, rect.bottomright, 1)
     x, y = rect.x + 14, rect.y + 8
 
     # Columna 1: reloj y política
-    texto(pantalla, fuente_grande, f"Día {reloj.dia + 1}  {reloj.hora_str()}", (x, y), BLANCO)
-    texto(pantalla, fuente, f"paso {reloj.paso}   política: {politica}", (x, y + 28), GRIS)
+    texto(pantalla, fuente_grande, f"Día {tiempo['dia']}  {tiempo['hora_str']}", (x, y), BLANCO)
+    texto(pantalla, fuente, snap["politicas"]["texto"], (x, y + 28), GRIS)
     estado_vel = "PAUSA" if pausado else f"x{velocidad:g}"
-    minutos = reloj.cfg.minutos_por_paso
+    minutos = tiempo["minutos_por_paso"]
     texto(pantalla, fuente, f"velocidad {estado_vel}   ({minutos} min cada {segundos_por_paso:.2g} s)", (x, y + 46),
           AMARILLO if pausado else CELESTE)
 
     # Columna 2: tarifa y clima
-    t = estado.tarifa
-    x2 = x + 245
-    texto(pantalla, fuente, f"Tarifa {t.nivel.upper()}  S/ {t.precio_compra:.2f}/kWh",
-          (x2, y), COLOR_NIVEL.get(t.nivel, BLANCO))
-    texto(pantalla, fuente, f"venta a red S/ {t.precio_venta:.2f}", (x2, y + 18), GRIS)
-    texto(pantalla, fuente, f"irradiancia {estado.irradiancia_wm2:.0f} W/m²   viento {estado.viento_ms:.1f} m/s",
+    t = estado["tarifa"]
+    x2 = x + 300
+    texto(pantalla, fuente, f"Tarifa {t['nivel'].upper()}  S/ {t['precio_compra']:.2f}/kWh",
+          (x2, y), COLOR_NIVEL.get(t["nivel"], BLANCO))
+    texto(pantalla, fuente, f"venta a red S/ {t['precio_venta']:.2f}", (x2, y + 18), GRIS)
+    texto(pantalla, fuente, f"irradiancia {estado['irradiancia_wm2']:.0f} W/m²   viento {estado['viento_ms']:.1f} m/s",
           (x2, y + 36), BLANCO)
-    texto(pantalla, fuente, f"cielo {estado.nubosidad}   nubes {len(estado.nubes)}   fallas {len(estado.generadores_en_falla)}",
-          (x2, y + 54), BLANCO)
+    texto(pantalla, fuente, f"cielo {estado['nubosidad']}   nubes {len(estado['nubes'])}   "
+                            f"fallas {len(estado['generadores_en_falla'])}", (x2, y + 54), BLANCO)
 
     # Columna 3: balance del último paso
-    x3 = x2 + 335
+    x3 = x2 + 290
     if ultima:
         texto(pantalla, fuente, f"último paso (kWh): gen {ultima['generacion_kwh']:.0f}  cons {ultima['consumo_kwh']:.0f}",
               (x3, y), BLANCO)
         texto(pantalla, fuente, f"importa {ultima['importacion_kwh']:.0f}   exporta {ultima['exportacion_kwh']:.0f}",
               (x3, y + 18), BLANCO)
-    texto(pantalla, fuente, f"costo neto de red S/ {acum.costo_neto:.0f}", (x3, y + 36), AMARILLO)
-    texto(pantalla, fuente, f"recorte acumulado {acum.curtailment_kwh:.0f} kWh", (x3, y + 54), GRIS)
+    texto(pantalla, fuente, f"costo neto de red S/ {acum['costo_neto_red']:.0f}", (x3, y + 36), AMARILLO)
+    texto(pantalla, fuente, f"VE ok {acum['ve_atendidos']}  perdidos {acum['ve_perdidos']}", (x3, y + 54), GRIS)
 
     # Columna 4: apagones
-    x4 = x3 + 295
-    hay_apagon = bool(ultima) and ultima["ens_kwh"] > 1e-9
+    x4 = x3 + 255
+    hay_apagon = snap["apagon"]["activo"]
     if hay_apagon:
         pygame.draw.rect(pantalla, (120, 20, 20), pygame.Rect(x4 - 8, y - 4, 150, 28))
         texto(pantalla, fuente_grande, "APAGÓN", (x4, y), (255, 220, 220))
     else:
         texto(pantalla, fuente_grande, "red estable", (x4, y), VERDE)
-    texto(pantalla, fuente, f"energía no servida {acum.ens_kwh:.1f} kWh", (x4, y + 36), ROJO if acum.ens_kwh > 0 else GRIS)
+    texto(pantalla, fuente, f"no servida {acum['ens_kwh']:.1f} kWh", (x4, y + 36), ROJO if acum["ens_kwh"] > 0 else GRIS)
 
 
 def dibujar_consola(pantalla: pygame.Surface, fuente: pygame.font.Font, rect: pygame.Rect,

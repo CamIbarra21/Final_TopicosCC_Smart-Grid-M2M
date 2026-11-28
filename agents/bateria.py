@@ -30,6 +30,10 @@ class BateriaAgent(AgenteEnergia):
         self.usar_vendedor()
         self.usar_comprador()
 
+    def cambiar_politica(self, politica: PoliticaBateria) -> None:
+        """Cambio de política en caliente (demo): rige desde la próxima fase de decisión. La subasta no cambia."""
+        self.politica = politica
+
     def observar(self) -> ObsBateria:
         r = self.platform.reloj
         t = self.entorno.tarifa_actual()
@@ -83,4 +87,6 @@ class BateriaAgent(AgenteEnergia):
     def estado_publico(self) -> dict:
         return {"nombre": self.local_name, "rol": self.rol, "soc": self.soc, "modo": self.decision.modo,
                 "kwh": self.decision.kwh,
+                "precio": self.decision.precio, "capacidad_kwh": self.cfg.capacidad_kwh,
+                "soc_min": self.cfg.soc_min, "soc_max": self.cfg.soc_max,
                 "ciclos_equivalentes": self.energia_ciclada_kwh / (2.0 * self.cfg.capacidad_kwh)}

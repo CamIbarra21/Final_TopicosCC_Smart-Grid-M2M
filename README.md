@@ -4,7 +4,8 @@ Trabajo final de **Tópicos en Ciencias de la Computación** (UPC), Alternativa 
 Sistema multiagente abierto y descentralizado en Python: generadores, baterías, estaciones de carga y flotas de
 vehículos eléctricos negocian energía con subastas FIPA-Contract-Net y deciden con MDP/POMDP.
 
-> Estado: **etapa 2b** (visual mínima) sobre los agentes con subasta Contract-Net y política reactiva E1. Las demás etapas están descritas en `docs/decisiones.md`.
+> Estado: lógica completa (agentes, subasta Contract-Net, E1 reactiva, E2 MDP, E3 POMDP, experimentos) y **fachada para el
+> frontend** (`sim/simulacion.py`). Pendiente: diseño visual final y demo. Mapa del sistema: `docs/arquitectura.md`.
 
 ## Instalación
 
@@ -13,6 +14,9 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate      Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 ```
+
+Windows (PowerShell): `python -m venv .venv` · `.venv\Scripts\Activate.ps1` · `pip install -r requirements.txt`.
+Linux/macOS: `python3 -m venv .venv` · `source .venv/bin/activate` · `pip install -r requirements.txt`.
 
 Requiere Python ≥ 3.10.
 
@@ -56,8 +60,34 @@ python -m graphics.visor --politica E2 --gamma 0.99           # baterías con MD
 python -m graphics.visor --politica-flota E3                  # flotas con POMDP
 ```
 
-Controles: `Espacio` o botón **PAUSA** · ratón sobre una bolita = su información · clic en una bolita = pausa y fija el cuadro · `↑`/`↓` o `+`/`-` velocidad · `→` o `S` un sub-tick (en pausa) · `B` rayos de radio · `Esc`/`Q` salir.
+Controles:
+
+| Tecla | Acción | | Tecla | Acción |
+|---|---|---|---|---|
+| `Espacio` / botón PAUSA | pausa | | `N` | nube sobre los paneles |
+| `↑`/`↓` o `+`/`-` | velocidad | | `T` | pico de tráfico de VE |
+| `→` o `S` (en pausa) | un sub-tick | | `F` | falla de un generador |
+| `1` / `2` / `3` | estrategia E1 · E2+E1 · E2+E3 | | `O` | más ruido en los sensores |
+| `D` | γ del MDP: 0,5 → 0,9 → 0,99 | | `G` | entra un generador nuevo |
+| ratón / clic en bolita | información del mensaje | | `V` | un VE más en la flota |
+| `B` | mostrar/ocultar mensajes | | `R` | reiniciar (misma semilla) |
+| `Esc` / `Q` | salir | | | |
 Sin pantalla (capturas y pruebas): `python -m graphics.visor --dummy --saltar-pasos 54 --max-frames 5 --captura f.png`.
+
+## Frontend (diseño visual)
+
+La interfaz se conecta **solo** a la fachada `sim.simulacion.Simulacion`: avanza el tiempo, lee una instantánea JSON con
+todo lo que se dibuja y aplica los comandos de la demo. No hace falta tocar la lógica.
+
+```python
+from sim.simulacion import Simulacion
+sim = Simulacion(politica_bateria="E2", politica_flota="E3")
+sim.avanzar_subtick()
+estado = sim.instantanea()      # tiempo, entorno, red, agentes, mensajes, balance, apagón, acumulados, log
+sim.provocar_nube()
+```
+
+Contrato completo (campos, unidades, comandos, colores): **`docs/api_frontend.md`**. Ejemplo funcional: `graphics/visor.py`.
 
 ## Estructura
 
@@ -68,11 +98,11 @@ market/        subasta FIPA-Contract-Net y liquidación física de la red
 agents/        generador, batería, estación, flota de VE, ciudad y monitor
 policies/      políticas de decisión intercambiables (E1 reactiva; E2 y E3 usan `decision/`)
 decision/      MDP (Value/Policy Iteration), batería E2 y flota E3 (creencia bayesiana + QMDP)
-sim/           ensamblado del sistema y episodios headless
+sim/           ensamblado del sistema, episodios headless y fachada para el frontend (simulacion.py)
 experiments/   suites de experimentos, métricas, estadística y gráficos (resultados en experiments/results/)
-graphics/      visor 2D con PyGame (único paquete que lo importa; solo lee el estado)
+graphics/      visor 2D de referencia con PyGame (único paquete que lo importa; usa solo la fachada)
 config/        escenarios en JSON (default.json; los escenarios heredan con "heredar")
-docs/          decisiones de diseño, formalización MDP/POMDP y diseño AEIO
+docs/          arquitectura, API del frontend, decisiones, protocolo, MDP/POMDP y AEIO
 tests/         pytest
 ```
 

@@ -183,6 +183,23 @@ Registro de las decisiones confirmadas por el equipo. Si algo del enunciado es a
 - **Limitaciones:** no se barre el número de agentes (la red fija sus nodos en la configuración); un solo día por episodio; sin corrección por comparaciones múltiples;
   el costo total depende de pesos supuestos; la variabilidad del clima se limita a 3 escenarios.
 
+## 17. Fachada para el frontend (`feature/api-frontend`)
+- **Por qué:** el diseño visual lo hace otra integrante del equipo. Antes el visor leía la simulación por dentro
+  (`plataforma.agents`, `entorno.estado()`, liquidación); cambiar el diseño obligaba a entender toda la lógica.
+- **Qué:** `sim/simulacion.py` (`Simulacion`) es el único punto de contacto. Ofrece avance (`avanzar_subtick/paso/pasos`),
+  una `instantanea()` en tipos JSON y los comandos de la demo (estrategias 1/2/3, γ, nube, pico de tráfico, falla, ruido,
+  tarifa, agregar generador/VE, reiniciar). Contrato: `docs/api_frontend.md`. El visor PyGame se reescribió sobre ella y
+  queda como ejemplo y respaldo de la demo.
+- **Descentralización intacta:** los comandos actúan como un operador externo: eventos del entorno, cambio de la política
+  que usa cada agente (`cambiar_politica`, rige desde la próxima decisión) o alta de participantes. Ningún agente lee a otro.
+- **Apertura en caliente:** `agregar_generador` agrega un nodo hoja a la red (sigue siendo un árbol: `Red.agregar_nodo`) y
+  registra un agente nuevo, que se anuncia en el DF y participa desde la siguiente subasta. Hereda costos y márgenes del
+  primer generador de su tipo; su línea tiene 110 % de su potencia.
+- **Cambio de política en vivo:** al pasar la flota a E1 se olvidan las creencias; al pasar a E3 parte de la creencia uniforme.
+  Las soluciones MDP/POMDP se cachean por (política, γ) para que el cambio sea instantáneo.
+- **Teclas (cambio respecto al plan):** γ con `D` y ruido con `O`, porque `+`/`−` ya controlan la velocidad.
+- **Mensajes sin PyGame:** las descripciones y colores de los mensajes pasaron a `sim/mensajes.py` (`graphics/info.py` reexporta).
+
 ## Ajustes al plan de etapas
 - **Etapa 1 (entorno):** API de eventos `env.disparar_evento(tipo, **params)` con `nube` (posición, velocidad y sombra sobre
   paneles), `pico_trafico` (multiplica λ durante un tiempo), `falla_generador`, `cambio_tarifa`, `ruido_sensores`.

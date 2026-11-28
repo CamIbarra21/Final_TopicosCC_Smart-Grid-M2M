@@ -187,6 +187,17 @@ class Entorno:
             m *= e.params["factor"]
         return m
 
+    def eventos_activos(self) -> List[Dict[str, Any]]:
+        """Eventos vigentes (para el HUD): tipo, parámetros y pasos que le quedan (None = sin vencimiento)."""
+        paso = max(self._paso, 0)
+        out = []
+        for e in self._activos:
+            if e.activo(paso):
+                params = {k: v for k, v in e.params.items() if k != "duracion_pasos"}
+                out.append({"tipo": e.tipo, "params": params,
+                            "pasos_restantes": None if e.paso_fin is None else e.paso_fin - paso})
+        return out
+
     @property
     def nubes(self) -> List[Nube]:
         return [e.nube for e in self._eventos("nube") if e.nube is not None]

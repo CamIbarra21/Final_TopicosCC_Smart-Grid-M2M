@@ -90,6 +90,22 @@ class FlotaVEAgent(AgenteEnergia):
         if inf.receivers:
             self.send(inf)
 
+    # --- control en caliente (demo / fachada `sim.simulacion`) --------------------------------
+    def cambiar_politica(self, politica: PoliticaFlota) -> None:
+        """Rige para las próximas elecciones de estación. Si la nueva política no usa información, se olvidan las
+        creencias (y la flota deja de consultar); si la usa, parte de la creencia uniforme."""
+        self.politica = politica
+        self.usa_informacion = bool(getattr(politica, "usa_informacion", False))
+        self.creencias = {}
+
+    def agregar_vehiculo(self) -> str:
+        """Suma un VE libre a la flota (más capacidad de atender llegadas). Devuelve su id."""
+        vid = f"{self.cfg.nombre}-VE{len(self.vehiculos) + 1}"
+        while vid in self.vehiculos:
+            vid += "b"
+        self.vehiculos[vid] = VehiculoElectrico(vid, soc=self.cfg.soc_objetivo)
+        return vid
+
     # --- creencia (E3) ---------------------------------------------------------------------
     def _consultar_estaciones(self) -> None:
         """Predice la creencia de cada estación un paso adelante (la congestión evoluciona sola) y pide un reporte.
@@ -164,4 +180,6 @@ class FlotaVEAgent(AgenteEnergia):
         return {"nombre": self.local_name, "rol": self.rol, "vehiculos": por_estado, "llegadas": self.llegadas,
                 "atendidos": self.atendidos, "perdidos": self.perdidos,
                 "creencias": {e: tuple(float(x) for x in b) for e, b in self.creencias.items()},
-                "entropia_media": self.entropia_media()}
+                "entropia_media": self.entropia_media(),
+                "detalle_vehiculos": [{"id": v.id, "soc": v.soc, "estado": v.estado, "estacion": v.estacion}
+                                      for v in self.vehiculos.values()]}

@@ -77,4 +77,5 @@ class GeneradorAgent(AgenteEnergia):
 
     def estado_publico(self) -> dict:
         return {"nombre": self.local_name, "rol": self.rol, "tipo": self.cfg.tipo, "disponible": self.disponible(),
-                "produccion_kw": self.produccion_real_kw(), "oferta_kwh": self._oferta_kwh}
+                "produccion_kw": self.produccion_real_kw(), "oferta_kwh": self._oferta_kwh,
+                "potencia_kw": self.cfg.potencia_kw}

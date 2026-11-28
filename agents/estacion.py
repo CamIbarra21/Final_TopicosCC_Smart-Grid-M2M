@@ -148,4 +148,6 @@ class EstacionCargaAgent(AgenteEnergia):
 
     def estado_publico(self) -> dict:
         return {"nombre": self.local_name, "rol": self.rol, "cola": len(self.cola), "cargando": len(self.en_carga),
-                "stock_kwh": self.stock_kwh, "atendidos": self.ve_atendidos}
+                "stock_kwh": self.stock_kwh, "atendidos": self.ve_atendidos, "puertos": self.cfg.puertos,
+                "max_cola": self.cfg.max_cola, "kw_por_puerto": self.cfg.kw_por_puerto,
+                "kwh_entregados": self.kwh_entregados}

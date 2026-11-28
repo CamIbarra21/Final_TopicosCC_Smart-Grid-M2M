@@ -15,7 +15,7 @@ los generadores deben recortar producción (curtailment = energía renovable des
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -141,6 +141,22 @@ class Red:
         self._subarbol: Dict[str, List[str]] = {}
         for n in self._postorden:
             self._subarbol[n] = [n] + [x for h in self.hijos[n] for x in self._subarbol[h]]
+
+    def agregar_nodo(self, nombre: str, tipo: str, pos: Tuple[float, float], conectar_a: str,
+                     capacidad_kw: float) -> None:
+        """Agrega un nodo hoja colgado de `conectar_a` (apertura: un generador nuevo entra a la microrred en caliente).
+        Sigue siendo un árbol, así que el despacho no cambia de método."""
+        if nombre in self.nodos:
+            raise ValueError(f"[red] ya existe un nodo {nombre!r}")
+        if tipo not in TIPOS_NODO or tipo == "externa":
+            raise ValueError(f"[red] tipo de nodo inválido para agregar: {tipo!r}")
+        if conectar_a not in self.nodos:
+            raise ValueError(f"[red] no existe el nodo {conectar_a!r} al que conectar")
+        cap = numero(capacidad_kw, "capacidad_kw", minimo=0.0, estricto=True)
+        nodo = NodoRed(str(nombre), tipo, (float(pos[0]), float(pos[1])))
+        self.cfg = replace(self.cfg, nodos=self.cfg.nodos + (nodo,), lineas=self.cfg.lineas + ((conectar_a, nombre, cap),))
+        self.nodos[nombre] = nodo
+        self._construir_arbol()
 
     # --- demanda base de ciudad ---------------------------------------------------------
     def carga_base_kw(self, nodo: str, hora: float) -> float:
