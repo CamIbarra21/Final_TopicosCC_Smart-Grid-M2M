@@ -22,8 +22,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 import pygame
 
 from core.config import RUTA_DEFAULT, cargar_config
-from graphics.escena import (FONDO, Vista, clave_mensaje, dibujar_leyenda, dibujar_nodos, dibujar_nubes, dibujar_rayos,
-                             dibujar_red)
+from graphics.ambiente import Cielo, dibujar_nubes
+from graphics.escena import FONDO, Vista, clave_mensaje, dibujar_leyenda, dibujar_nodos, dibujar_rayos, dibujar_red
 from graphics.hud import dibujar_boton, dibujar_consola, dibujar_hud, dibujar_tooltip
 from sim.simulacion import Simulacion
 
@@ -83,6 +83,8 @@ class Visor:
         self.rect_hud = pygame.Rect(0, 0, ancho, ALTO_HUD)
         self.rect_mapa = pygame.Rect(0, ALTO_HUD, ancho, alto - ALTO_HUD - ALTO_CONSOLA)
         self.rect_consola = pygame.Rect(0, alto - ALTO_CONSOLA, ancho, ALTO_CONSOLA)
+        self.cielo = Cielo(self.rect_mapa)
+        self._t_real = 0.0                       # reloj de animaciones puramente visuales (estrellas, aspas)
         self._vista: Optional[Vista] = None
         self._version_vista: Tuple[int, int] = (-1, -1)
 
@@ -174,10 +176,13 @@ class Visor:
         snap = self.sim.instantanea()
         self.ultima = snap
         vista = self.vista(snap)
+        hora, entorno = snap["tiempo"]["hora"], snap["entorno"]
         self.pantalla.fill(FONDO)
-        dibujar_nubes(self.pantalla, vista, snap["entorno"]["nubes"])     # al fondo: no tapan líneas ni nodos
+        self.cielo.dibujar(self.pantalla, hora, entorno["irradiancia_wm2"], entorno["nubosidad"], self._t_real)
+        dibujar_nubes(self.pantalla, vista, entorno["nubes"], hora)       # al fondo: no tapan líneas ni nodos
         dibujar_red(self.pantalla, vista, snap["red"])
-        posiciones = dibujar_nodos(self.pantalla, self.fuente, vista, snap["red"], snap["agentes"])
+        posiciones = dibujar_nodos(self.pantalla, self.fuente, vista, snap["red"], snap["agentes"], hora=hora,
+                                   t_real=self._t_real)
         self._puntos = []
         if self.mostrar_rayos:
             self._puntos = dibujar_rayos(self.pantalla, posiciones, snap["mensajes"],
@@ -213,6 +218,7 @@ class Visor:
                 for ev in pygame.event.get():
                     self.manejar_evento(ev)
                 dt = dt_fijo if dt_fijo is not None else reloj.tick(60) / 1000.0
+                self._t_real += dt
                 self.avanzar(dt)
                 self.dibujar()
                 frames += 1

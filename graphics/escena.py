@@ -4,6 +4,7 @@ INSTANTÁNEA de `sim.simulacion.Simulacion` (dicts simples, ver docs/api_fronten
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import pygame
@@ -81,91 +82,173 @@ def dibujar_red(pantalla: pygame.Surface, vista: Vista, red: Mapping[str, Any]) 
                          2 + int(4 * min(u, 1.0)))
 
 
-def dibujar_nubes(pantalla: pygame.Surface, vista: Vista, nubes: Sequence[Mapping[str, float]]) -> None:
-    """Nubes del entorno (`instantanea["entorno"]["nubes"]`) como círculos translúcidos (radio y opacidad reales)."""
-    for n in nubes:
-        r = max(4, int(n["radio"] * vista.escala))
-        capa = pygame.Surface((2 * r, 2 * r), pygame.SRCALPHA)
-        pygame.draw.circle(capa, (190, 200, 215, int(95 * n["opacidad"])), (r, r), r)
-        cx, cy = vista.a_pantalla((n["x"], n["y"]))
-        pantalla.blit(capa, (cx - r, cy - r))
-
-
 # --- nodos ---------------------------------------------------------------------------------------------
-def _barra(pantalla: pygame.Surface, rect: pygame.Rect, frac: float, color: Color) -> None:
-    pygame.draw.rect(pantalla, (40, 48, 60), rect)
-    llena = rect.copy()
-    llena.width = int(rect.width * max(0.0, min(1.0, frac)))
-    pygame.draw.rect(pantalla, color, llena)
-    pygame.draw.rect(pantalla, GRIS, rect, 1)
+# Íconos dibujados con primitivas de PyGame (sin archivos de imagen): no hay sprites que licenciar ni que falten.
+def _etiquetas(pantalla, fuente, c: Tuple[int, int], nombre: str, detalle: str = "", color: Color = BLANCO,
+               dy: int = 26) -> None:
+    """Nombre y una línea de detalle bajo el ícono, con una sombra suave para leerse sobre cualquier cielo."""
+    for s, y, col in ((nombre, c[1] + dy, BLANCO), (detalle, c[1] + dy + 14, color)):
+        if not s:
+            continue
+        texto(pantalla, fuente, s, (c[0] + 1, y + 1), (6, 8, 12), centrado=True)
+        texto(pantalla, fuente, s, (c[0], y), col, centrado=True)
 
 
-def dibujar_generador(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any]) -> None:
+def _tachar(pantalla, c: Tuple[int, int], r: int = 13) -> None:
+    pygame.draw.line(pantalla, ROJO, (c[0] - r, c[1] - r), (c[0] + r, c[1] + r), 4)
+    pygame.draw.line(pantalla, ROJO, (c[0] - r, c[1] + r), (c[0] + r, c[1] - r), 4)
+
+
+def _panel_solar(pantalla, c: Tuple[int, int], rinde: float, ok: bool) -> None:
+    """Panel de 3x2 celdas; las celdas brillan según cuánto rinde (producción / potencia)."""
+    marco = pygame.Rect(0, 0, 34, 22)
+    marco.center = (c[0], c[1] - 2)
+    pygame.draw.line(pantalla, GRIS, (c[0], marco.bottom), (c[0], marco.bottom + 7), 3)      # poste
+    pygame.draw.rect(pantalla, (30, 36, 48), marco)
+    celda = _mezclar((38, 58, 110), (90, 160, 255), rinde) if ok else (60, 64, 72)
+    for i in range(3):
+        for j in range(2):
+            pygame.draw.rect(pantalla, celda, (marco.x + 2 + i * 10 + i, marco.y + 2 + j * 9 + j, 10, 8))
+    pygame.draw.rect(pantalla, AMARILLO if ok else GRIS, marco, 2)
+
+
+def _aerogenerador(pantalla, c: Tuple[int, int], rinde: float, ok: bool, t_real: float) -> None:
+    """Torre con tres aspas; giran más rápido cuanto más produce (y se detienen en falla)."""
+    buje = (c[0], c[1] - 8)
+    pygame.draw.polygon(pantalla, (170, 180, 195), [(c[0] - 2, buje[1]), (c[0] + 2, buje[1]),
+                                                    (c[0] + 4, c[1] + 16), (c[0] - 4, c[1] + 16)])
+    angulo = t_real * (0.6 + 5.0 * rinde) if ok else 0.4
+    color = CELESTE if ok else (90, 96, 106)
+    for k in range(3):
+        a = angulo + k * 2 * math.pi / 3
+        punta = (buje[0] + 17 * math.cos(a), buje[1] + 17 * math.sin(a))
+        lado = (buje[0] + 5 * math.cos(a + 0.5), buje[1] + 5 * math.sin(a + 0.5))
+        pygame.draw.polygon(pantalla, color, [buje, lado, punta])
+    pygame.draw.circle(pantalla, BLANCO, buje, 3)
+
+
+def dibujar_generador(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any], t_real: float = 0.0) -> None:
     solar = estado.get("tipo") == "solar"
     ok = estado.get("disponible", True)
-    pygame.draw.circle(pantalla, (AMARILLO if solar else CELESTE) if ok else (70, 74, 82), c, 15)
-    pygame.draw.circle(pantalla, BLANCO, c, 15, 2)
+    potencia = estado.get("potencia_kw") or 1.0
+    prod = estado.get("produccion_kw", 0.0)
+    rinde = max(0.0, min(1.0, prod / potencia))
+    if solar:
+        _panel_solar(pantalla, c, rinde, ok)
+    else:
+        _aerogenerador(pantalla, c, rinde, ok, t_real)
     if not ok:
-        pygame.draw.line(pantalla, ROJO, (c[0] - 11, c[1] - 11), (c[0] + 11, c[1] + 11), 3)
-        pygame.draw.line(pantalla, ROJO, (c[0] - 11, c[1] + 11), (c[0] + 11, c[1] - 11), 3)
-    texto(pantalla, fuente, "S" if solar else "E", c, (20, 24, 30), centrado=True)
-    texto(pantalla, fuente, f"{estado['nombre']}", (c[0], c[1] + 26), BLANCO, centrado=True)
-    texto(pantalla, fuente, f"{estado.get('produccion_kw', 0.0):.0f} kW", (c[0], c[1] + 40), AMARILLO if ok else ROJO,
-          centrado=True)
+        _tachar(pantalla, c)
+    _etiquetas(pantalla, fuente, c, estado["nombre"], f"{prod:.0f} kW" if ok else "EN FALLA", AMARILLO if ok else ROJO)
 
 
 def dibujar_bateria(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any]) -> None:
-    r = pygame.Rect(0, 0, 40, 26)
+    """Pila horizontal con borne; el relleno es el SoC y el borde dice qué decidió su política este paso."""
+    r = pygame.Rect(0, 0, 40, 22)
     r.center = c
     modo = estado.get("modo", "mantener")
     borde = {"vender": VERDE, "comprar": AZUL}.get(modo, GRIS)
-    pygame.draw.rect(pantalla, (28, 34, 44), r)
     soc = estado.get("soc", 0.0)
-    _barra(pantalla, pygame.Rect(r.x + 3, r.y + 15, r.width - 6, 8), soc, _mezclar(ROJO, VERDE, soc))
-    pygame.draw.rect(pantalla, borde, r, 2)
-    texto(pantalla, fuente, f"{soc * 100:.0f}%", (c[0], c[1] - 4), BLANCO, centrado=True)
-    texto(pantalla, fuente, estado["nombre"], (c[0], c[1] + 28), BLANCO, centrado=True)
-    if modo != "mantener":
-        texto(pantalla, fuente, modo, (c[0], c[1] + 42), borde, centrado=True)
+    pygame.draw.rect(pantalla, (22, 28, 38), r, border_radius=4)
+    interior = r.inflate(-6, -6)
+    lleno = interior.copy()
+    lleno.width = int(interior.width * max(0.0, min(1.0, soc)))
+    pygame.draw.rect(pantalla, _mezclar(ROJO, VERDE, soc), lleno, border_radius=2)
+    pygame.draw.rect(pantalla, borde, r, 2, border_radius=4)
+    pygame.draw.rect(pantalla, borde, (r.right, c[1] - 4, 4, 8))                       # borne
+    for lim in (estado.get("soc_min"), estado.get("soc_max")):                          # rango permitido
+        if lim is not None:
+            x = interior.x + int(interior.width * lim)
+            pygame.draw.line(pantalla, (230, 230, 230), (x, interior.y), (x, interior.bottom - 1), 1)
+    detalle = f"{soc * 100:.0f}%" + (f"  {modo}" if modo != "mantener" else "")
+    _etiquetas(pantalla, fuente, c, estado["nombre"], detalle, borde if modo != "mantener" else (190, 200, 210),
+               dy=22)
 
 
 def dibujar_estacion(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any]) -> None:
-    r = pygame.Rect(0, 0, 34, 34)
-    r.center = c
-    pygame.draw.rect(pantalla, (40, 70, 60), r)
-    pygame.draw.rect(pantalla, VERDE, r, 2)
-    texto(pantalla, fuente, f"{estado.get('cargando', 0)}+{estado.get('cola', 0)}", c, BLANCO, centrado=True)
-    texto(pantalla, fuente, estado["nombre"], (c[0], c[1] + 28), BLANCO, centrado=True)
-    texto(pantalla, fuente, f"stock {estado.get('stock_kwh', 0.0):.0f}", (c[0], c[1] + 42), (150, 210, 180),
-          centrado=True)
+    """Surtidor con un rayo; arriba, un punto por puerto (verde = cargando) y abajo la cola como fichas."""
+    cuerpo = pygame.Rect(0, 0, 22, 30)
+    cuerpo.center = (c[0] - 3, c[1])
+    pygame.draw.rect(pantalla, (36, 70, 58), cuerpo, border_radius=3)
+    pygame.draw.rect(pantalla, VERDE, cuerpo, 2, border_radius=3)
+    pygame.draw.polygon(pantalla, AMARILLO, [(cuerpo.centerx + 2, cuerpo.y + 5), (cuerpo.centerx - 4, cuerpo.centery + 1),
+                                             (cuerpo.centerx, cuerpo.centery + 1), (cuerpo.centerx - 2, cuerpo.bottom - 5),
+                                             (cuerpo.centerx + 4, cuerpo.centery - 2), (cuerpo.centerx, cuerpo.centery - 2)])
+    pygame.draw.lines(pantalla, VERDE, False, [(cuerpo.right, cuerpo.y + 8), (cuerpo.right + 6, cuerpo.y + 8),
+                                               (cuerpo.right + 6, cuerpo.bottom - 4)], 2)          # manguera
+    puertos, cargando = estado.get("puertos", 0), estado.get("cargando", 0)
+    x0 = c[0] - (puertos - 1) * 4
+    for i in range(puertos):
+        pygame.draw.circle(pantalla, VERDE if i < cargando else (70, 80, 90), (x0 + i * 8, cuerpo.y - 6), 3)
+    cola, max_cola = estado.get("cola", 0), max(1, estado.get("max_cola", 1))
+    llena = cola / max_cola
+    color_cola = _mezclar(AMARILLO, ROJO, llena)
+    for i in range(min(cola, 10)):
+        pygame.draw.rect(pantalla, color_cola, (c[0] + 18, cuerpo.bottom - 4 - i * 4, 7, 3))
+    detalle = f"{cargando}/{puertos} · cola {cola}"
+    _etiquetas(pantalla, fuente, c, estado["nombre"], detalle, (150, 210, 180) if llena < 0.7 else color_cola)
 
 
-def dibujar_ciudad(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any]) -> None:
-    r = pygame.Rect(0, 0, 54, 32)
-    r.center = c
-    pygame.draw.rect(pantalla, (50, 56, 78), r)
-    pygame.draw.rect(pantalla, AZUL, r, 2)
-    texto(pantalla, fuente, f"{estado.get('carga_kw', 0.0):.0f} kW", c, BLANCO, centrado=True)
-    texto(pantalla, fuente, estado["nombre"], (c[0], c[1] + 28), BLANCO, centrado=True)
+def dibujar_ciudad(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any], hora: float = 12.0) -> None:
+    """Silueta de edificios; de noche se encienden ventanas (más cuanto mayor es la demanda)."""
+    edificios = [(-26, 16, 22), (-11, 13, 32), (3, 15, 26), (19, 11, 18)]       # (x, ancho, alto)
+    base = c[1] + 14
+    de_noche = hora < 6.5 or hora > 18.0
+    carga = estado.get("carga_kw", 0.0)
+    encendidas = min(1.0, carga / 150.0)
+    for k, (dx, w, h) in enumerate(edificios):
+        rect = pygame.Rect(c[0] + dx, base - h, w, h)
+        pygame.draw.rect(pantalla, (44, 52, 74), rect)
+        pygame.draw.rect(pantalla, AZUL, rect, 1)
+        for fila in range(rect.y + 4, rect.bottom - 3, 6):
+            for col in range(rect.x + 3, rect.right - 3, 5):
+                # patrón fijo (no aleatorio) para que las ventanas no parpadeen entre fotogramas
+                prendida = ((fila * 7 + col * 13 + k) % 10) / 10 < (encendidas if de_noche else 0.15)
+                pygame.draw.rect(pantalla, (250, 220, 120) if prendida else (30, 36, 52), (col, fila, 2, 3))
+    _etiquetas(pantalla, fuente, c, estado["nombre"], f"{carga:.0f} kW", (170, 190, 255), dy=22)
 
 
 def dibujar_flota(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any]) -> None:
-    pts = [(c[0], c[1] - 17), (c[0] - 17, c[1] + 13), (c[0] + 17, c[1] + 13)]
-    pygame.draw.polygon(pantalla, (95, 70, 120), pts)
-    pygame.draw.polygon(pantalla, (200, 160, 235), pts, 2)
+    """Auto eléctrico con un globo que cuenta los VE activos (no libres)."""
+    cuerpo = pygame.Rect(0, 0, 34, 12)
+    cuerpo.center = (c[0], c[1] + 2)
+    techo = [(c[0] - 10, cuerpo.y), (c[0] - 5, cuerpo.y - 8), (c[0] + 7, cuerpo.y - 8), (c[0] + 12, cuerpo.y)]
+    pygame.draw.polygon(pantalla, (120, 90, 160), techo)
+    pygame.draw.rect(pantalla, (150, 110, 200), cuerpo, border_radius=4)
+    pygame.draw.polygon(pantalla, (170, 200, 230), [(c[0] - 7, cuerpo.y - 1), (c[0] - 4, cuerpo.y - 6),
+                                                    (c[0], cuerpo.y - 6), (c[0], cuerpo.y - 1)])
+    for dx in (-10, 10):
+        pygame.draw.circle(pantalla, (20, 22, 28), (c[0] + dx, cuerpo.bottom), 5)
+        pygame.draw.circle(pantalla, (150, 150, 160), (c[0] + dx, cuerpo.bottom), 2)
     veh = estado.get("vehiculos", {})
-    libres = veh.get("libre", 0)
-    texto(pantalla, fuente, str(sum(veh.values()) - libres), (c[0], c[1] + 3), BLANCO, centrado=True)
-    texto(pantalla, fuente, estado["nombre"], (c[0], c[1] + 28), BLANCO, centrado=True)
+    activos = sum(veh.values()) - veh.get("libre", 0)
+    globo = (c[0] + 18, c[1] - 12)
+    pygame.draw.circle(pantalla, (200, 160, 235), globo, 9)
+    texto(pantalla, fuente, str(activos), globo, (20, 16, 30), centrado=True)
     pie = f"ok {estado.get('atendidos', 0)}  perd {estado.get('perdidos', 0)}"
     if estado.get("creencias"):
         pie += f"  H {estado.get('entropia_media', 0.0):.2f}"     # incertidumbre de la creencia (E3)
-    texto(pantalla, fuente, pie, (c[0], c[1] + 42), (200, 160, 235), centrado=True)
+    _etiquetas(pantalla, fuente, c, estado["nombre"], pie, (200, 160, 235), dy=20)
 
 
-def dibujar_nodos(pantalla, fuente, vista: Vista, red: Mapping[str, Any],
-                  agentes: Sequence[Mapping[str, Any]]) -> Dict[str, Tuple[int, int]]:
-    """Dibuja cada nodo según su tipo y devuelve nombre → posición en pantalla (para los rayos)."""
+def dibujar_red_externa(pantalla, fuente, c: Tuple[int, int]) -> None:
+    """Torre de alta tensión: la conexión con la red externa."""
+    pie_i, pie_d, cima = (c[0] - 11, c[1] + 18), (c[0] + 11, c[1] + 18), (c[0], c[1] - 20)
+    pygame.draw.line(pantalla, BLANCO, pie_i, cima, 2)
+    pygame.draw.line(pantalla, BLANCO, pie_d, cima, 2)
+    for y, w in ((c[1] - 10, 15), (c[1] - 2, 11)):
+        pygame.draw.line(pantalla, BLANCO, (c[0] - w, y), (c[0] + w, y), 2)
+    pygame.draw.line(pantalla, GRIS, pie_i, (c[0] + 6, c[1]), 1)
+    pygame.draw.line(pantalla, GRIS, pie_d, (c[0] - 6, c[1]), 1)
+    _etiquetas(pantalla, fuente, c, "RED externa", dy=24)
+
+
+def dibujar_nodos(pantalla, fuente, vista: Vista, red: Mapping[str, Any], agentes: Sequence[Mapping[str, Any]],
+                  hora: float = 12.0, t_real: float = 0.0) -> Dict[str, Tuple[int, int]]:
+    """Dibuja cada nodo según su tipo y devuelve nombre → posición en pantalla (para los rayos).
+
+    `hora` (de la instantánea) enciende las ventanas de la ciudad; `t_real` solo anima (aspas), no es tiempo simulado.
+    """
     posiciones: Dict[str, Tuple[int, int]] = {}
     por_nombre = {a["nombre"]: a for a in agentes}
     for nodo in red["nodos"]:
@@ -174,20 +257,18 @@ def dibujar_nodos(pantalla, fuente, vista: Vista, red: Mapping[str, Any],
         posiciones[nombre] = c
         est = por_nombre.get(nombre, {"nombre": nombre})
         if tipo == "externa":
-            pygame.draw.circle(pantalla, (60, 66, 80), c, 18)
-            pygame.draw.circle(pantalla, BLANCO, c, 18, 2)
-            texto(pantalla, fuente, "RED", c, BLANCO, centrado=True)
-            texto(pantalla, fuente, "externa", (c[0], c[1] + 28), GRIS, centrado=True)
+            dibujar_red_externa(pantalla, fuente, c)
         elif tipo == "barra":
-            pygame.draw.circle(pantalla, GRIS, c, 6)
+            pygame.draw.circle(pantalla, (40, 46, 58), c, 6)
+            pygame.draw.circle(pantalla, GRIS, c, 6, 2)
         elif tipo == "generador":
-            dibujar_generador(pantalla, fuente, c, est)
+            dibujar_generador(pantalla, fuente, c, est, t_real)
         elif tipo == "bateria":
             dibujar_bateria(pantalla, fuente, c, est)
         elif tipo == "estacion":
             dibujar_estacion(pantalla, fuente, c, est)
         elif tipo == "ciudad":
-            dibujar_ciudad(pantalla, fuente, c, est)
+            dibujar_ciudad(pantalla, fuente, c, est, hora)
     for ag in agentes:                            # las flotas no están en la red: tienen su propia posición
         if ag.get("rol") == "flota":
             c = vista.a_pantalla((ag["x"], ag["y"]))
