@@ -25,8 +25,10 @@ from core.config import RUTA_DEFAULT, cargar_config
 from graphics.ambiente import Cielo, dibujar_nubes
 from graphics.escena import (FONDO, ORDEN_MODOS, Vista, clave_mensaje, dibujar_aviso_apagon, dibujar_halos_apagon, dibujar_leyenda,
                              dibujar_marcas_apagon, dibujar_nodos, dibujar_rayos, dibujar_red)
+from graphics.fuentes import fuente
+from graphics.inspector import RADIO_NODO, describir_nodo, dibujar_info_nodo, dibujar_tablero_subasta, nodo_en
 from graphics.panel import Panel, rect_panel
-from graphics.hud import dibujar_boton, dibujar_consola, dibujar_hud, dibujar_tooltip
+from graphics.hud import dibujar_aviso, dibujar_boton, dibujar_consola, dibujar_hud, dibujar_tooltip
 from sim.simulacion import Simulacion
 
 VELOCIDADES: List[float] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
@@ -37,6 +39,13 @@ ALTO_HUD, ALTO_CONSOLA = 84, 96
 ANCHO_DEFECTO, ALTO_DEFECTO, ANCHO_MIN = 1280, 700, 1180   # por debajo de ANCHO_MIN el HUD no cabe
 AYUDA = ("Espacio pausa · Arr/Abj velocidad · Der sub-tick · 1/2/3 estrategia · D γ · N nube · T tráfico · F falla · "
          "O ruido · G generador · V VE · R reinicio · B mensajes · P panel · Esc salir")
+
+# Tecla -> tipo de aviso que se muestra al aplicar el comando (ver hud.TITULOS_AVISO)
+TIPO_AVISO: Dict[int, str] = {
+    pygame.K_1: "estrategia", pygame.K_2: "estrategia", pygame.K_3: "estrategia", pygame.K_d: "gamma",
+    pygame.K_n: "nube", pygame.K_t: "trafico", pygame.K_f: "falla", pygame.K_o: "ruido", pygame.K_g: "generador",
+    pygame.K_v: "vehiculo", pygame.K_r: "reinicio",
+}
 
 # Tecla -> comando de la fachada. Un frontend nuevo puede copiar esta tabla tal cual.
 COMANDOS: Dict[int, Callable[[Simulacion], Any]] = {
@@ -80,14 +89,14 @@ class Visor:
         ancho, alto = tamano_ventana(ancho, alto)
         self.pantalla = pygame.display.set_mode((ancho, alto))
         pygame.display.set_caption("Smart Grid M2M — microrred")
-        self.fuente = pygame.font.Font(None, 19)
-        self.fuente_grande = pygame.font.Font(None, 34)
+        self.fuente = fuente(19)
+        self.fuente_grande = fuente(34, negrita=True)
         self.rect_hud = pygame.Rect(0, 0, ancho, ALTO_HUD)
         self.rect_consola = pygame.Rect(0, alto - ALTO_CONSOLA, ancho, ALTO_CONSOLA)
-        self.fuente_titulo = pygame.font.Font(None, 21)
-        self.fuente_titulo.set_bold(True)
+        self.fuente_titulo = fuente(20, negrita=True)
         self.panel = Panel(rect_panel(ancho, ALTO_HUD, alto - ALTO_HUD - ALTO_CONSOLA), self.fuente, self.fuente_titulo)
         self.mostrar_panel = True
+        self.aviso: Optional[Tuple[str, str, float]] = None        # (tipo, texto, instante en t_real)
         self._t_real = 0.0                       # reloj de animaciones puramente visuales (estrellas, aspas)
         self._vista: Optional[Vista] = None
         self._acomodar()
@@ -103,6 +112,8 @@ class Visor:
         self._puntos: List[Tuple[Tuple[int, int], Mapping[str, Any]]] = []   # bolitas del último fotograma
         self.fijado: Optional[Tuple[List[str], Tuple[int, int], Tuple[Any, ...]]] = None   # (texto, posición, clave)
         self.ultima: Optional[Dict[str, Any]] = None                         # última instantánea dibujada
+        self._posiciones: Dict[str, Tuple[int, int]] = {}                    # nodos del último fotograma
+        self.subasta_fijada: Optional[str] = None                            # comprador cuyo tablero se muestra
 
     def _acomodar(self) -> None:
         """Reparte el ancho entre mapa y panel lateral (tecla P) y fuerza a recalcular la vista y el cielo."""
@@ -151,11 +162,14 @@ class Visor:
                 self._acomodar()
             elif ev.key in COMANDOS:
                 try:
-                    COMANDOS[ev.key](self.sim)
+                    texto_aviso = COMANDOS[ev.key](self.sim)
+                    self.aviso = (TIPO_AVISO.get(ev.key, "comando"), str(texto_aviso or ""), self._t_real)
                 except ValueError as e:                    # p. ej. todos los generadores ya en falla
                     self.sim.sistema.plataforma.log(f"No se pudo: {e}", (255, 95, 95))
+                    self.aviso = ("error", str(e), self._t_real)
                 if ev.key == pygame.K_r:
                     self.fijado = None
+                    self.subasta_fijada = None
         elif ev.type == pygame.MOUSEMOTION:
             self.pos_raton = ev.pos
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
@@ -163,12 +177,28 @@ class Visor:
             if self.rect_boton.collidepoint(ev.pos):
                 self.pausado = not self.pausado
             else:
-                hit = self.bolita_en(ev.pos)
-                if hit is None:
-                    self.fijado = None                       # clic en vacío: cierra el cuadro fijado
+                nodo = self.nodo_apuntado(ev.pos)
+                hit = None if nodo else self.bolita_en(ev.pos)
+                if nodo is not None and self._es_comprador(nodo):
+                    self.subasta_fijada = nodo               # tablero de su subasta (se actualiza en vivo)
+                    self.fijado = None
+                elif hit is None:
+                    self.fijado = None                       # clic en vacío: cierra el cuadro fijado y el tablero
+                    self.subasta_fijada = None
                 else:
                     self.pausado = True                      # congela para poder leer con calma
                     self.fijado = (list(hit[1]["descripcion"]), hit[0], clave_mensaje(hit[1]))
+
+    def nodo_apuntado(self, pos: Tuple[int, int], radio: int = 16) -> Optional[str]:
+        """Nodo bajo el puntero. Radio chico: cerca del nodo nacen y mueren bolitas, y el nodo tiene prioridad."""
+        nombre = nodo_en(pos, self._posiciones)
+        if nombre is None:
+            return None
+        x, y = self._posiciones[nombre]
+        return nombre if (x - pos[0]) ** 2 + (y - pos[1]) ** 2 <= radio ** 2 else None
+
+    def _es_comprador(self, nombre: str) -> bool:
+        return self.ultima is not None and any(a["nombre"] == nombre and "subasta" in a for a in self.ultima["agentes"])
 
     def bolita_en(self, pos: Tuple[int, int]) -> Optional[Tuple[Tuple[int, int], Mapping[str, Any]]]:
         """La bolita más cercana al puntero (dentro de RADIO_CLIC), o None. Usa las del último fotograma."""
@@ -208,6 +238,7 @@ class Visor:
         posiciones = dibujar_nodos(self.pantalla, self.fuente, vista, snap["red"], snap["agentes"], hora=hora,
                                    t_real=self._t_real, sin_luz=list(apagon["ens_por_nodo"]))
         dibujar_marcas_apagon(self.pantalla, self.fuente, posiciones, apagon)
+        self._posiciones = posiciones
         self._puntos = []
         if self.mostrar_rayos:
             self._puntos = dibujar_rayos(self.pantalla, posiciones, snap["mensajes"], self.modo_mensajes,
@@ -222,8 +253,21 @@ class Visor:
         dibujar_boton(self.pantalla, self.fuente, self.rect_boton, self.pausado, encima)
         dibujar_leyenda(self.pantalla, self.fuente, (self.rect_mapa.x + 12, self.rect_mapa.y + 8), self.modo_mensajes)
         dibujar_aviso_apagon(self.pantalla, self.fuente, self.rect_mapa, apagon, self._t_real)
+        if self.aviso is not None:
+            tipo, detalle, desde = self.aviso
+            dibujar_aviso(self.pantalla, self.fuente, self.fuente_grande, self.rect_mapa, tipo, detalle,
+                          self._t_real - desde)
+        if self.subasta_fijada is not None and self.subasta_fijada in posiciones:
+            dibujar_tablero_subasta(self.pantalla, self.fuente, self.fuente_titulo, self.subasta_fijada, snap,
+                                    posiciones[self.subasta_fijada], self.rect_mapa)
+        nodo = None
+        if self.pos_raton is not None and self.rect_mapa.collidepoint(self.pos_raton):
+            nodo = self.nodo_apuntado(self.pos_raton) or (
+                None if self.bolita_en(self.pos_raton) else self.nodo_apuntado(self.pos_raton, RADIO_NODO))
         if self.fijado is not None:
             dibujar_tooltip(self.pantalla, self.fuente, self.fijado[0], self.fijado[1], fijo=True)
+        elif nodo is not None:
+            dibujar_info_nodo(self.pantalla, self.fuente, describir_nodo(nodo, snap), self.pos_raton)
         elif self.pos_raton is not None and (hit := self.bolita_en(self.pos_raton)) is not None:
             lineas_tt = list(hit[1]["descripcion"])
             cerca = sum(1 for q, _ in self._puntos if (q[0] - hit[0][0]) ** 2 + (q[1] - hit[0][1]) ** 2 <= RADIO_CLIC ** 2)

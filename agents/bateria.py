@@ -89,4 +89,5 @@ class BateriaAgent(AgenteEnergia):
                 "kwh": self.decision.kwh,
                 "precio": self.decision.precio, "capacidad_kwh": self.cfg.capacidad_kwh,
                 "soc_min": self.cfg.soc_min, "soc_max": self.cfg.soc_max,
-                "ciclos_equivalentes": self.energia_ciclada_kwh / (2.0 * self.cfg.capacidad_kwh)}
+                "ciclos_equivalentes": self.energia_ciclada_kwh / (2.0 * self.cfg.capacidad_kwh),
+                "q_valores": list(self.decision.valores)}

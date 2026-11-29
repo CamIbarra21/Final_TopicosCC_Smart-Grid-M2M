@@ -177,17 +177,18 @@ class PoliticaBateriaMDP:
         tope = o.potencia_kw * o.dt_h
         # G(a) = γ·E[V(s')] = Q − R: el valor FUTURO de cada acción; sirve para el costo de oportunidad.
         G = sol.Q[s] - mdp.R[s]
+        q = tuple(float(x) for x in sol.Q[s])          # (mantener, cargar, descargar), solo para mostrar
         if a == CARGAR:
             kwh = min(d / eta, (o.soc_max - o.soc) * o.capacidad_kwh / eta, tope)
             # Precio máximo: el que deja a cargar tan bien como a mantener (Q(cargar) = Q(mantener)).
             p_max = (G[CARGAR] - G[MANTENER] - cfg.costo_degradacion * d) / (d / eta)
             p_max = min(p_max, o.tarifa_compra)
             if kwh > 1e-9 and p_max > 0:
-                return DecisionBateria("comprar", kwh, p_max)
+                return DecisionBateria("comprar", kwh, p_max, q)
         elif a == DESCARGAR:
             kwh = min(d * eta, (o.soc - o.soc_min) * o.capacidad_kwh * eta, tope)
             # Precio mínimo = costo de oportunidad de la energía: lo que se pierde de valor futuro al soltarla.
             p_min = (G[MANTENER] - G[DESCARGAR] + cfg.costo_degradacion * d) / (d * eta)
             if kwh > 1e-9:
-                return DecisionBateria("vender", kwh, max(p_min, o.precio_venta_red))   # nunca bajo lo que paga la red
-        return DecisionBateria("mantener")
+                return DecisionBateria("vender", kwh, max(p_min, o.precio_venta_red), q)   # nunca bajo lo que paga la red
+        return DecisionBateria("mantener", valores=q)

@@ -303,6 +303,9 @@ class Simulacion:
             if not ag.alive or ag.rol == "monitor":
                 continue
             d = dict(ag.estado_publico())
+            comprador = getattr(ag, "comprador", None)
+            if comprador is not None:                   # compradores del Contract-Net: su última subasta
+                d["subasta"] = comprador.resumen()
             pos = red.nodos[ag.local_name].pos if ag.local_name in red.nodos else tuple(ag.pos)
             d.update({"x": pos[0], "y": pos[1]})
             agentes.append(d)

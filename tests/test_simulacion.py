@@ -208,3 +208,30 @@ def test_mismos_comandos_mismo_resultado():
 def test_la_fachada_no_importa_pygame():
     codigo = "import sys, sim.simulacion\nsys.exit(1 if 'pygame' in sys.modules else 0)"
     assert subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ).returncode == 0
+
+
+def test_los_compradores_muestran_su_subasta_con_ofertas_y_resultado():
+    s = Simulacion()
+    s.avanzar_pasos(52)
+    s.avanzar_subtick()                                # sub-tick 0: la Ciudad abre su CFP
+    ciudad = next(a for a in s.instantanea()["agentes"] if a["nombre"] == "Ciudad")
+    assert ciudad["subasta"]["estado"] == "abierta" and ciudad["subasta"]["kwh"] > 0
+    s.avanzar_paso()                                   # termina el paso: la subasta ya se cerró
+    sub = next(a for a in s.instantanea()["agentes"] if a["nombre"] == "Ciudad")["subasta"]
+    assert sub["estado"] == "cerrada" and sub["propuestas"]
+    precios = [p["precio"] for p in sub["propuestas"]]
+    assert precios == sorted(precios)                  # orden de mérito: de la más barata a la más cara
+    aceptadas = [p for p in sub["propuestas"] if p["resultado"] == "aceptada"]
+    assert aceptadas and abs(sum(p["kwh_adjudicados"] for p in aceptadas) - sub["kwh_adjudicados"]) < 1e-9
+    assert all(p["precio_pago"] <= sub["precio_max"] + 1e-9 for p in aceptadas)
+    assert all("subasta" not in a for a in s.instantanea()["agentes"] if a["rol"] in ("generador", "flota"))
+
+
+def test_la_bateria_con_mdp_expone_sus_valores_q_y_la_reactiva_no():
+    s = Simulacion(politica_bateria="E2")
+    s.avanzar_pasos(3)
+    bat = next(a for a in s.instantanea()["agentes"] if a["rol"] == "bateria")
+    assert len(bat["q_valores"]) == 3                  # (mantener, cargar, descargar)
+    s1 = Simulacion()
+    s1.avanzar_pasos(3)
+    assert next(a for a in s1.instantanea()["agentes"] if a["rol"] == "bateria")["q_valores"] == []
