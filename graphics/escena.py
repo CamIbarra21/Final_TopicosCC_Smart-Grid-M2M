@@ -72,14 +72,85 @@ def texto(pantalla: pygame.Surface, fuente: pygame.font.Font, s: str, pos: Tuple
 
 
 # --- red --------------------------------------------------------------------------------------------
-def dibujar_red(pantalla: pygame.Surface, vista: Vista, red: Mapping[str, Any]) -> None:
-    """Líneas del árbol (`instantanea["red"]`); color y grosor siguen el `uso` del último paso liquidado."""
+def dibujar_red(pantalla: pygame.Surface, vista: Vista, red: Mapping[str, Any], t_real: float = 0.0) -> None:
+    """Líneas del árbol (`instantanea["red"]`); color y grosor siguen el `uso` del último paso liquidado.
+
+    Una línea `saturada` (limitó el flujo: causa de apagón o de recorte) lleva además un resplandor rojo que late.
+    """
     pos = {n["nombre"]: (n["x"], n["y"]) for n in red["nodos"]}
+    latido = 0.5 + 0.5 * math.sin(t_real * 5.0)
     for ln in red["lineas"]:
         u = ln["uso"]
+        a, b = vista.a_pantalla(pos[ln["hasta"]]), vista.a_pantalla(pos[ln["desde"]])
+        grosor = 2 + int(4 * min(u, 1.0))
+        if ln["saturada"]:
+            _linea_brillo(pantalla, a, b, (255, 60, 60), grosor + 8, int(40 + 60 * latido))
         color = ROJO if ln["saturada"] else color_utilizacion(u)
-        pygame.draw.line(pantalla, color, vista.a_pantalla(pos[ln["hasta"]]), vista.a_pantalla(pos[ln["desde"]]),
-                         2 + int(4 * min(u, 1.0)))
+        pygame.draw.line(pantalla, color, a, b, grosor)
+
+
+def _linea_brillo(pantalla: pygame.Surface, a: Tuple[int, int], b: Tuple[int, int], color: Color, grosor: int,
+                  alfa: int) -> None:
+    """Línea translúcida (PyGame no dibuja líneas con alfa directo: se dibuja en una capa del tamaño justo)."""
+    x0, y0 = min(a[0], b[0]) - grosor, min(a[1], b[1]) - grosor
+    capa = pygame.Surface((abs(a[0] - b[0]) + 2 * grosor, abs(a[1] - b[1]) + 2 * grosor), pygame.SRCALPHA)
+    pygame.draw.line(capa, (*color, alfa), (a[0] - x0, a[1] - y0), (b[0] - x0, b[1] - y0), grosor)
+    pantalla.blit(capa, (x0, y0))
+
+
+def dibujar_halos_apagon(pantalla: pygame.Surface, vista: Vista, red: Mapping[str, Any], apagon: Mapping[str, Any],
+                         t_real: float = 0.0) -> None:
+    """Halo rojo pulsante bajo cada nodo con energía no servida (`apagon.ens_por_nodo`). Se dibuja antes que los nodos."""
+    if not apagon.get("activo"):
+        return
+    pos = {n["nombre"]: (n["x"], n["y"]) for n in red["nodos"]}
+    latido = 0.5 + 0.5 * math.sin(t_real * 5.0)
+    for nombre in apagon.get("ens_por_nodo", {}):
+        if nombre not in pos:
+            continue
+        cx, cy = vista.a_pantalla(pos[nombre])
+        r = int(30 + 8 * latido)
+        capa = pygame.Surface((2 * r, 2 * r), pygame.SRCALPHA)
+        for rr, a in ((r, 35), (int(r * 0.75), 60), (int(r * 0.5), 80)):
+            pygame.draw.circle(capa, (255, 40, 40, int(a * (0.6 + 0.4 * latido))), (r, r), rr)
+        pantalla.blit(capa, (cx - r, cy - r))
+
+
+def dibujar_marcas_apagon(pantalla: pygame.Surface, fuente: pygame.font.Font, posiciones: Mapping[str, Tuple[int, int]],
+                          apagon: Mapping[str, Any]) -> None:
+    """Sobre cada nodo sin servicio: un rayo tachado y los kWh que no recibió. Se dibuja después de los nodos."""
+    if not apagon.get("activo"):
+        return
+    for nombre, kwh in apagon.get("ens_por_nodo", {}).items():
+        if nombre not in posiciones:
+            continue
+        x, y = posiciones[nombre]
+        etiqueta = f"sin luz {kwh:.1f} kWh"
+        img = fuente.render(etiqueta, True, (255, 235, 235))
+        caja = img.get_rect(midbottom=(x, y - 24)).inflate(10, 4)
+        pygame.draw.rect(pantalla, (150, 25, 25), caja, border_radius=4)
+        pygame.draw.rect(pantalla, (255, 120, 120), caja, 1, border_radius=4)
+        pantalla.blit(img, img.get_rect(center=caja.center))
+
+
+def dibujar_aviso_apagon(pantalla: pygame.Surface, fuente: pygame.font.Font, rect: pygame.Rect,
+                         apagon: Mapping[str, Any], t_real: float = 0.0) -> None:
+    """Marco rojo alrededor del mapa y un cartel con los nodos afectados mientras dure el apagón."""
+    if not apagon.get("activo"):
+        return
+    latido = 0.5 + 0.5 * math.sin(t_real * 5.0)
+    marco = pygame.Surface(rect.size, pygame.SRCALPHA)
+    for i, a in enumerate((90, 60, 35, 15)):
+        pygame.draw.rect(marco, (255, 40, 40, int(a * (0.5 + 0.5 * latido))), marco.get_rect().inflate(-4 * i, -4 * i), 3)
+    pantalla.blit(marco, rect.topleft)
+    nodos = apagon.get("ens_por_nodo", {})
+    total = sum(nodos.values())
+    s = f"APAGÓN LOCAL  ·  {', '.join(nodos)}  ·  {total:.1f} kWh sin servir"
+    img = fuente.render(s, True, (255, 235, 235))
+    caja = img.get_rect(topright=(rect.right - 20, rect.y + 12)).inflate(18, 8)      # arriba a la derecha: no tapa nodos
+    pygame.draw.rect(pantalla, (130, 20, 20), caja, border_radius=6)
+    pygame.draw.rect(pantalla, (255, 110, 110), caja, 2, border_radius=6)
+    pantalla.blit(img, img.get_rect(center=caja.center))
 
 
 # --- nodos ---------------------------------------------------------------------------------------------
@@ -92,6 +163,14 @@ def _etiquetas(pantalla, fuente, c: Tuple[int, int], nombre: str, detalle: str =
             continue
         texto(pantalla, fuente, s, (c[0] + 1, y + 1), (6, 8, 12), centrado=True)
         texto(pantalla, fuente, s, (c[0], y), col, centrado=True)
+
+
+def _etiquetas_al_costado(pantalla, fuente, c: Tuple[int, int], nombre: str, detalle: str, color: Color,
+                          dx: int = 30) -> None:
+    """Como `_etiquetas` pero a la derecha del ícono: flotas y estaciones están muy juntas y abajo se enciman."""
+    for s, y, col in ((nombre, c[1] - 14, BLANCO), (detalle, c[1], color)):
+        texto(pantalla, fuente, s, (c[0] + dx + 1, y + 1), (6, 8, 12))
+        texto(pantalla, fuente, s, (c[0] + dx, y), col)
 
 
 def _tachar(pantalla, c: Tuple[int, int], r: int = 13) -> None:
@@ -186,16 +265,18 @@ def dibujar_estacion(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, 
     for i in range(min(cola, 10)):
         pygame.draw.rect(pantalla, color_cola, (c[0] + 18, cuerpo.bottom - 4 - i * 4, 7, 3))
     detalle = f"{cargando}/{puertos} · cola {cola}"
-    _etiquetas(pantalla, fuente, c, estado["nombre"], detalle, (150, 210, 180) if llena < 0.7 else color_cola)
+    _etiquetas_al_costado(pantalla, fuente, c, estado["nombre"], detalle, (150, 210, 180) if llena < 0.7 else color_cola,
+                          dx=28)
 
 
-def dibujar_ciudad(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any], hora: float = 12.0) -> None:
-    """Silueta de edificios; de noche se encienden ventanas (más cuanto mayor es la demanda)."""
+def dibujar_ciudad(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any], hora: float = 12.0,
+                   sin_luz: bool = False) -> None:
+    """Silueta de edificios; de noche se encienden ventanas (más cuanto mayor es la demanda). En apagón, todo oscuro."""
     edificios = [(-26, 16, 22), (-11, 13, 32), (3, 15, 26), (19, 11, 18)]       # (x, ancho, alto)
     base = c[1] + 14
     de_noche = hora < 6.5 or hora > 18.0
     carga = estado.get("carga_kw", 0.0)
-    encendidas = min(1.0, carga / 150.0)
+    encendidas = 0.0 if sin_luz else min(1.0, carga / 150.0)
     for k, (dx, w, h) in enumerate(edificios):
         rect = pygame.Rect(c[0] + dx, base - h, w, h)
         pygame.draw.rect(pantalla, (44, 52, 74), rect)
@@ -203,7 +284,7 @@ def dibujar_ciudad(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, An
         for fila in range(rect.y + 4, rect.bottom - 3, 6):
             for col in range(rect.x + 3, rect.right - 3, 5):
                 # patrón fijo (no aleatorio) para que las ventanas no parpadeen entre fotogramas
-                prendida = ((fila * 7 + col * 13 + k) % 10) / 10 < (encendidas if de_noche else 0.15)
+                prendida = ((fila * 7 + col * 13 + k) % 10) / 10 < (encendidas if de_noche or sin_luz else 0.15)
                 pygame.draw.rect(pantalla, (250, 220, 120) if prendida else (30, 36, 52), (col, fila, 2, 3))
     _etiquetas(pantalla, fuente, c, estado["nombre"], f"{carga:.0f} kW", (170, 190, 255), dy=22)
 
@@ -222,13 +303,13 @@ def dibujar_flota(pantalla, fuente, c: Tuple[int, int], estado: Mapping[str, Any
         pygame.draw.circle(pantalla, (150, 150, 160), (c[0] + dx, cuerpo.bottom), 2)
     veh = estado.get("vehiculos", {})
     activos = sum(veh.values()) - veh.get("libre", 0)
-    globo = (c[0] + 18, c[1] - 12)
+    globo = (c[0] + 16, c[1] - 14)
     pygame.draw.circle(pantalla, (200, 160, 235), globo, 9)
     texto(pantalla, fuente, str(activos), globo, (20, 16, 30), centrado=True)
     pie = f"ok {estado.get('atendidos', 0)}  perd {estado.get('perdidos', 0)}"
     if estado.get("creencias"):
         pie += f"  H {estado.get('entropia_media', 0.0):.2f}"     # incertidumbre de la creencia (E3)
-    _etiquetas(pantalla, fuente, c, estado["nombre"], pie, (200, 160, 235), dy=20)
+    _etiquetas_al_costado(pantalla, fuente, c, estado["nombre"], pie, (200, 160, 235))
 
 
 def dibujar_red_externa(pantalla, fuente, c: Tuple[int, int]) -> None:
@@ -244,10 +325,12 @@ def dibujar_red_externa(pantalla, fuente, c: Tuple[int, int]) -> None:
 
 
 def dibujar_nodos(pantalla, fuente, vista: Vista, red: Mapping[str, Any], agentes: Sequence[Mapping[str, Any]],
-                  hora: float = 12.0, t_real: float = 0.0) -> Dict[str, Tuple[int, int]]:
+                  hora: float = 12.0, t_real: float = 0.0,
+                  sin_luz: Sequence[str] = ()) -> Dict[str, Tuple[int, int]]:
     """Dibuja cada nodo según su tipo y devuelve nombre → posición en pantalla (para los rayos).
 
     `hora` (de la instantánea) enciende las ventanas de la ciudad; `t_real` solo anima (aspas), no es tiempo simulado.
+    `sin_luz`: nodos con energía no servida en el último paso (`apagon.ens_por_nodo`).
     """
     posiciones: Dict[str, Tuple[int, int]] = {}
     por_nombre = {a["nombre"]: a for a in agentes}
@@ -268,7 +351,7 @@ def dibujar_nodos(pantalla, fuente, vista: Vista, red: Mapping[str, Any], agente
         elif tipo == "estacion":
             dibujar_estacion(pantalla, fuente, c, est)
         elif tipo == "ciudad":
-            dibujar_ciudad(pantalla, fuente, c, est, hora)
+            dibujar_ciudad(pantalla, fuente, c, est, hora, nombre in sin_luz)
     for ag in agentes:                            # las flotas no están en la red: tienen su propia posición
         if ag.get("rol") == "flota":
             c = vista.a_pantalla((ag["x"], ag["y"]))

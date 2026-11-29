@@ -23,7 +23,8 @@ import pygame
 
 from core.config import RUTA_DEFAULT, cargar_config
 from graphics.ambiente import Cielo, dibujar_nubes
-from graphics.escena import FONDO, Vista, clave_mensaje, dibujar_leyenda, dibujar_nodos, dibujar_rayos, dibujar_red
+from graphics.escena import (FONDO, Vista, clave_mensaje, dibujar_aviso_apagon, dibujar_halos_apagon, dibujar_leyenda,
+                             dibujar_marcas_apagon, dibujar_nodos, dibujar_rayos, dibujar_red)
 from graphics.hud import dibujar_boton, dibujar_consola, dibujar_hud, dibujar_tooltip
 from sim.simulacion import Simulacion
 
@@ -180,9 +181,12 @@ class Visor:
         self.pantalla.fill(FONDO)
         self.cielo.dibujar(self.pantalla, hora, entorno["irradiancia_wm2"], entorno["nubosidad"], self._t_real)
         dibujar_nubes(self.pantalla, vista, entorno["nubes"], hora)       # al fondo: no tapan líneas ni nodos
-        dibujar_red(self.pantalla, vista, snap["red"])
+        apagon = snap["apagon"]
+        dibujar_red(self.pantalla, vista, snap["red"], self._t_real)
+        dibujar_halos_apagon(self.pantalla, vista, snap["red"], apagon, self._t_real)
         posiciones = dibujar_nodos(self.pantalla, self.fuente, vista, snap["red"], snap["agentes"], hora=hora,
-                                   t_real=self._t_real)
+                                   t_real=self._t_real, sin_luz=list(apagon["ens_por_nodo"]))
+        dibujar_marcas_apagon(self.pantalla, self.fuente, posiciones, apagon)
         self._puntos = []
         if self.mostrar_rayos:
             self._puntos = dibujar_rayos(self.pantalla, posiciones, snap["mensajes"],
@@ -194,6 +198,7 @@ class Visor:
         encima = self.pos_raton is not None and self.rect_boton.collidepoint(self.pos_raton)
         dibujar_boton(self.pantalla, self.fuente, self.rect_boton, self.pausado, encima)
         dibujar_leyenda(self.pantalla, self.fuente, (self.rect_mapa.x + 12, self.rect_mapa.y + 8))
+        dibujar_aviso_apagon(self.pantalla, self.fuente, self.rect_mapa, apagon, self._t_real)
         if self.fijado is not None:
             dibujar_tooltip(self.pantalla, self.fuente, self.fijado[0], self.fijado[1], fijo=True)
         elif self.pos_raton is not None and (hit := self.bolita_en(self.pos_raton)) is not None:
