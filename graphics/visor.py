@@ -23,7 +23,7 @@ import pygame
 
 from core.config import RUTA_DEFAULT, cargar_config
 from graphics.ambiente import Cielo, dibujar_nubes
-from graphics.escena import (FONDO, Vista, clave_mensaje, dibujar_aviso_apagon, dibujar_halos_apagon, dibujar_leyenda,
+from graphics.escena import (FONDO, ORDEN_MODOS, Vista, clave_mensaje, dibujar_aviso_apagon, dibujar_halos_apagon, dibujar_leyenda,
                              dibujar_marcas_apagon, dibujar_nodos, dibujar_rayos, dibujar_red)
 from graphics.panel import Panel, rect_panel
 from graphics.hud import dibujar_boton, dibujar_consola, dibujar_hud, dibujar_tooltip
@@ -36,7 +36,7 @@ MAX_SUBTICKS_POR_FRAME = 64     # evita congelar la ventana a velocidades altas
 ALTO_HUD, ALTO_CONSOLA = 84, 96
 ANCHO_DEFECTO, ALTO_DEFECTO, ANCHO_MIN = 1280, 700, 1180   # por debajo de ANCHO_MIN el HUD no cabe
 AYUDA = ("Espacio pausa · Arr/Abj velocidad · Der sub-tick · 1/2/3 estrategia · D γ · N nube · T tráfico · F falla · "
-         "O ruido · G generador · V VE · R reinicio · B rayos · P panel · Esc salir")
+         "O ruido · G generador · V VE · R reinicio · B mensajes · P panel · Esc salir")
 
 # Tecla -> comando de la fachada. Un frontend nuevo puede copiar esta tabla tal cual.
 COMANDOS: Dict[int, Callable[[Simulacion], Any]] = {
@@ -95,7 +95,7 @@ class Visor:
 
         self.indice_velocidad = min(range(len(VELOCIDADES)), key=lambda i: abs(VELOCIDADES[i] - velocidad))
         self.pausado = False
-        self.mostrar_rayos = True
+        self.modo_mensajes = ORDEN_MODOS[0]       # B recorre: solo la subasta → todos → ocultos
         self.salir = False
         self._acum_subticks = 0.0
         self.rect_boton = pygame.Rect(ancho - 124, 10, 112, 28)
@@ -111,6 +111,10 @@ class Visor:
         self.rect_mapa = pygame.Rect(0, ALTO_HUD, ancho_mapa, alto - ALTO_HUD - ALTO_CONSOLA)
         self.cielo = Cielo(self.rect_mapa)
         self._vista = None
+
+    @property
+    def mostrar_rayos(self) -> bool:
+        return self.modo_mensajes != "ninguno"
 
     @property
     def velocidad(self) -> float:
@@ -139,7 +143,9 @@ class Visor:
             elif ev.key in (pygame.K_RIGHT, pygame.K_s) and self.pausado:
                 self.sim.avanzar_subtick()
             elif ev.key == pygame.K_b:
-                self.mostrar_rayos = not self.mostrar_rayos
+                self.modo_mensajes = ORDEN_MODOS[(ORDEN_MODOS.index(self.modo_mensajes) + 1) % len(ORDEN_MODOS)]
+                if self.modo_mensajes == "ninguno":
+                    self.fijado = None
             elif ev.key == pygame.K_p:
                 self.mostrar_panel = not self.mostrar_panel
                 self._acomodar()
@@ -204,7 +210,7 @@ class Visor:
         dibujar_marcas_apagon(self.pantalla, self.fuente, posiciones, apagon)
         self._puntos = []
         if self.mostrar_rayos:
-            self._puntos = dibujar_rayos(self.pantalla, posiciones, snap["mensajes"],
+            self._puntos = dibujar_rayos(self.pantalla, posiciones, snap["mensajes"], self.modo_mensajes,
                                          resaltado=self.fijado[2] if self.fijado else None)
         if self.mostrar_panel:
             self.panel.dibujar(self.pantalla, snap)
@@ -214,7 +220,7 @@ class Visor:
         dibujar_consola(self.pantalla, self.fuente, self.rect_consola, lineas, AYUDA)
         encima = self.pos_raton is not None and self.rect_boton.collidepoint(self.pos_raton)
         dibujar_boton(self.pantalla, self.fuente, self.rect_boton, self.pausado, encima)
-        dibujar_leyenda(self.pantalla, self.fuente, (self.rect_mapa.x + 12, self.rect_mapa.y + 8))
+        dibujar_leyenda(self.pantalla, self.fuente, (self.rect_mapa.x + 12, self.rect_mapa.y + 8), self.modo_mensajes)
         dibujar_aviso_apagon(self.pantalla, self.fuente, self.rect_mapa, apagon, self._t_real)
         if self.fijado is not None:
             dibujar_tooltip(self.pantalla, self.fuente, self.fijado[0], self.fijado[1], fijo=True)

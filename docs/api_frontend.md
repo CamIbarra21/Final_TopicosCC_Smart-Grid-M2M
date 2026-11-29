@@ -158,7 +158,8 @@ Lista de `{de, para, tipo, contenido, datos, conversacion, t_envio, progreso, co
 - `progreso` 0 → 1: dónde dibujar la bolita entre `de` y `para` (interpolación lineal). Al llegar a 1 el mensaje desaparece.
 - `color`: `[r, g, b]` sugerido según el tipo (ver catálogo). `descripcion`: líneas de texto listas para un tooltip.
 - Si `de` o `para` no está en el mapa (p. ej. copias al Monitor), no se dibuja.
-- `REFUSE` es muy frecuente; el visor de referencia lo oculta para no saturar.
+- El tráfico es alto (sobre todo `INFORM` y `REQUEST`). El visor de referencia muestra por defecto solo la subasta
+  (`CFP`, `PROPOSE`, `ACCEPT_PROPOSAL`, `FAILURE`) con una estela corta; la tecla `B` pasa a todos los tipos y luego los oculta.
 
 Tipos (`tipo`) y su significado en la subasta (detalle en `docs/protocolo_contract_net.md`):
 

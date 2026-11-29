@@ -360,14 +360,34 @@ def dibujar_nodos(pantalla, fuente, vista: Vista, red: Mapping[str, Any], agente
     return posiciones
 
 
-def dibujar_leyenda(pantalla: pygame.Surface, fuente: pygame.font.Font, pos: Tuple[int, int]) -> None:
-    """Qué es cada tipo de línea del mapa (la red eléctrica vs. los mensajes)."""
+# Modos de mensajes (tecla B). "subasta" deja solo el corazón del Contract-Net: quién pide, quién ofrece, a quién se
+# adjudica y quién falla. Las consultas de cola (E3), las entregas y los rechazos son el grueso del tráfico.
+MODOS_MENSAJES: Dict[str, Optional[Tuple[str, ...]]] = {
+    "subasta": ("CFP", "PROPOSE", "ACCEPT_PROPOSAL", "FAILURE"),
+    "todos": None,                     # None = todos los tipos
+    "ninguno": (),
+}
+ORDEN_MODOS = ("subasta", "todos", "ninguno")
+COLORES_LEYENDA = (("CFP", AZUL), ("PROPOSE", AMARILLO), ("ACCEPT", VERDE), ("FAILURE", ROJO))
+
+
+def dibujar_leyenda(pantalla: pygame.Surface, fuente: pygame.font.Font, pos: Tuple[int, int],
+                    modo: str = "subasta") -> None:
+    """Qué es cada tipo de línea del mapa (la red eléctrica vs. los mensajes) y qué modo de mensajes está activo."""
     x, y = pos
     pygame.draw.line(pantalla, AMARILLO, (x, y + 7), (x + 26, y + 7), 5)
     texto(pantalla, fuente, "red eléctrica (color = % de uso: gris < 70 %, amarillo, rojo = al límite)", (x + 34, y), GRIS)
-    pygame.draw.line(pantalla, AZUL, (x, y + 25), (x + 26, y + 25), 1)
-    pygame.draw.circle(pantalla, AZUL, (x + 13, y + 25), 4)
-    texto(pantalla, fuente, "mensaje entre agentes (pasa el ratón sobre la bolita)", (x + 34, y + 18), GRIS)
+    for i, k in enumerate((0.25, 0.5, 0.8)):
+        pygame.draw.line(pantalla, _mezclar(FONDO, AZUL, k), (x + i * 7, y + 25), (x + i * 7 + 7, y + 25), 1 + i)
+    pygame.draw.circle(pantalla, AZUL, (x + 24, y + 25), 4)
+    etiqueta = {"subasta": "mensajes: solo la subasta", "todos": "mensajes: todos",
+                "ninguno": "mensajes: ocultos"}.get(modo, modo)
+    r = texto(pantalla, fuente, f"{etiqueta} (B cambia)", (x + 34, y + 18), GRIS)
+    if modo == "subasta":
+        xc = r.right + 10
+        for nombre, color in COLORES_LEYENDA:
+            pygame.draw.circle(pantalla, color, (xc + 4, y + 25), 4)
+            xc = texto(pantalla, fuente, nombre, (xc + 11, y + 18), color).right + 10
 
 
 # --- rayos de radio --------------------------------------------------------------------------------------
@@ -376,28 +396,46 @@ def clave_mensaje(m: Mapping[str, Any]) -> Tuple[Any, ...]:
     return (m["de"], m["para"], m["tipo"], m["conversacion"], m["t_envio"])
 
 
-def dibujar_rayos(pantalla: pygame.Surface, posiciones: Mapping[str, Tuple[int, int]],
-                  mensajes: Sequence[Mapping[str, Any]], ocultos: Iterable[str] = ("REFUSE",),
-                  resaltado: Optional[Tuple[Any, ...]] = None) -> List[Tuple[Tuple[int, int], Mapping[str, Any]]]:
-    """Cada mensaje es un rayo del emisor al receptor con un punto que viaja según su `progreso` (0 → 1).
+def _estela(pantalla: pygame.Surface, a: Tuple[int, int], c: Tuple[int, int], t: float, color: Color,
+            largo: float = 0.22) -> None:
+    """Estela corta detrás de la bolita (de t-largo a t), más gruesa y viva cerca de ella: se ve hacia dónde va el
+    mensaje sin cruzar todo el mapa con una línea."""
+    t0 = max(0.0, t - largo)
+    tramos = 4
+    for i in range(tramos):
+        u0 = t0 + (t - t0) * i / tramos
+        u1 = t0 + (t - t0) * (i + 1) / tramos
+        p0 = (a[0] + (c[0] - a[0]) * u0, a[1] + (c[1] - a[1]) * u0)
+        p1 = (a[0] + (c[0] - a[0]) * u1, a[1] + (c[1] - a[1]) * u1)
+        pygame.draw.line(pantalla, _mezclar(FONDO, color, 0.2 + 0.6 * (i + 1) / tramos), p0, p1, 1 + i // 2)
 
-    Devuelve [(posición de la bolita, mensaje)] de lo dibujado, para poder inspeccionarlo con el ratón. Se omiten
-    los que no tienen posición (p. ej. copias al Monitor). `resaltado` (una `clave_mensaje`) dibuja un aro.
+
+def dibujar_rayos(pantalla: pygame.Surface, posiciones: Mapping[str, Tuple[int, int]],
+                  mensajes: Sequence[Mapping[str, Any]], modo: str = "subasta",
+                  resaltado: Optional[Tuple[Any, ...]] = None) -> List[Tuple[Tuple[int, int], Mapping[str, Any]]]:
+    """Cada mensaje es una bolita que viaja del emisor al receptor según su `progreso` (0 → 1), con una estela corta.
+
+    `modo` (ver `MODOS_MENSAJES`) filtra los tipos visibles. El mensaje `resaltado` (una `clave_mensaje`) muestra
+    además su trayecto completo y un aro. Devuelve [(posición de la bolita, mensaje)] de lo dibujado, para poder
+    inspeccionarlo con el ratón. Se omiten los que no tienen posición (p. ej. copias al Monitor).
     """
-    ocultos = set(ocultos)
+    visibles = MODOS_MENSAJES.get(modo, MODOS_MENSAJES["subasta"])
     puntos: List[Tuple[Tuple[int, int], Mapping[str, Any]]] = []
     for m in mensajes:
-        if m["tipo"] in ocultos:
+        if visibles is not None and m["tipo"] not in visibles:
             continue
         a, c = posiciones.get(m["de"]), posiciones.get(m["para"])
         if a is None or c is None or a == c:
             continue
         color = tuple(m["color"])
         t = m["progreso"]
-        pygame.draw.line(pantalla, _mezclar(FONDO, color, 0.25 + 0.55 * (1.0 - t)), a, c, 1)
+        marcado = resaltado is not None and clave_mensaje(m) == resaltado
+        if marcado:
+            pygame.draw.line(pantalla, _mezclar(FONDO, color, 0.6), a, c, 1)
+        _estela(pantalla, a, c, t, color)
         p = (int(a[0] + (c[0] - a[0]) * t), int(a[1] + (c[1] - a[1]) * t))
         pygame.draw.circle(pantalla, color, p, 4)
-        if resaltado is not None and clave_mensaje(m) == resaltado:
+        if marcado:
             pygame.draw.circle(pantalla, BLANCO, p, 9, 2)
         puntos.append((p, m))
     return puntos
