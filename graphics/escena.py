@@ -87,6 +87,40 @@ def dibujar_red(pantalla: pygame.Surface, vista: Vista, red: Mapping[str, Any], 
             _linea_brillo(pantalla, a, b, (255, 60, 60), grosor + 8, int(40 + 60 * latido))
         color = ROJO if ln["saturada"] else color_utilizacion(u)
         pygame.draw.line(pantalla, color, a, b, grosor)
+    for ln in red["lineas"]:                      # la energía va encima de todas las líneas
+        _energia_en_linea(pantalla, vista.a_pantalla(pos[ln["desde"]]), vista.a_pantalla(pos[ln["hasta"]]),
+                          ln["flujo_kw"], ln["uso"], t_real)
+
+
+FLUJO_MINIMO_KW = 0.5         # por debajo no se dibuja energía (línea prácticamente quieta)
+SEPARACION_PULSOS = 26        # píxeles entre pulsos de energía
+
+
+def _energia_en_linea(pantalla: pygame.Surface, hijo: Tuple[int, int], padre: Tuple[int, int], flujo_kw: float,
+                      uso: float, t_real: float) -> None:
+    """Pulsos que recorren la línea en el sentido real del flujo; más rápidos y gruesos cuanto más cargada va.
+
+    Convención de la instantánea: `flujo_kw` > 0 va del nodo hijo (`desde`) hacia el padre (`hasta`, rumbo a la red
+    externa); < 0, al revés. Es solo lectura: la posición de los pulsos sale del reloj visual, no de la simulación.
+    """
+    if abs(flujo_kw) < FLUJO_MINIMO_KW:
+        return
+    origen, destino = (hijo, padre) if flujo_kw > 0 else (padre, hijo)
+    dx, dy = destino[0] - origen[0], destino[1] - origen[1]
+    largo = math.hypot(dx, dy)
+    if largo < 1:
+        return
+    ux, uy = dx / largo, dy / largo
+    u = max(0.0, min(1.0, uso))
+    velocidad = 25 + 110 * u                      # px por segundo real
+    color = _mezclar((255, 236, 150), (255, 255, 235), u)
+    media = 3 + 3 * u                             # medio largo del trazo
+    grosor = 2 + int(2 * u)
+    d = (t_real * velocidad) % SEPARACION_PULSOS
+    while d < largo:
+        cx, cy = origen[0] + ux * d, origen[1] + uy * d
+        pygame.draw.line(pantalla, color, (cx - ux * media, cy - uy * media), (cx + ux * media, cy + uy * media), grosor)
+        d += SEPARACION_PULSOS
 
 
 def _linea_brillo(pantalla: pygame.Surface, a: Tuple[int, int], b: Tuple[int, int], color: Color, grosor: int,
@@ -376,7 +410,7 @@ def dibujar_leyenda(pantalla: pygame.Surface, fuente: pygame.font.Font, pos: Tup
     """Qué es cada tipo de línea del mapa (la red eléctrica vs. los mensajes) y qué modo de mensajes está activo."""
     x, y = pos
     pygame.draw.line(pantalla, AMARILLO, (x, y + 7), (x + 26, y + 7), 5)
-    texto(pantalla, fuente, "red eléctrica (color = % de uso: gris < 70 %, amarillo, rojo = al límite)", (x + 34, y), GRIS)
+    texto(pantalla, fuente, "red: color = % de uso (gris < 70 %, amarillo, rojo = al límite) · trazos = energía", (x + 34, y), GRIS)
     for i, k in enumerate((0.25, 0.5, 0.8)):
         pygame.draw.line(pantalla, _mezclar(FONDO, AZUL, k), (x + i * 7, y + 25), (x + i * 7 + 7, y + 25), 1 + i)
     pygame.draw.circle(pantalla, AZUL, (x + 24, y + 25), 4)
