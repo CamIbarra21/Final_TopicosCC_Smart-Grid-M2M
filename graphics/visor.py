@@ -25,6 +25,7 @@ from core.config import RUTA_DEFAULT, cargar_config
 from graphics.ambiente import Cielo, dibujar_nubes
 from graphics.escena import (FONDO, Vista, clave_mensaje, dibujar_aviso_apagon, dibujar_halos_apagon, dibujar_leyenda,
                              dibujar_marcas_apagon, dibujar_nodos, dibujar_rayos, dibujar_red)
+from graphics.panel import Panel, rect_panel
 from graphics.hud import dibujar_boton, dibujar_consola, dibujar_hud, dibujar_tooltip
 from sim.simulacion import Simulacion
 
@@ -35,7 +36,7 @@ MAX_SUBTICKS_POR_FRAME = 64     # evita congelar la ventana a velocidades altas
 ALTO_HUD, ALTO_CONSOLA = 84, 96
 ANCHO_DEFECTO, ALTO_DEFECTO, ANCHO_MIN = 1280, 700, 1180   # por debajo de ANCHO_MIN el HUD no cabe
 AYUDA = ("Espacio pausa · Arr/Abj velocidad · Der sub-tick · 1/2/3 estrategia · D γ · N nube · T tráfico · F falla · "
-         "O ruido · G generador · V VE · R reinicio · B rayos · Esc salir")
+         "O ruido · G generador · V VE · R reinicio · B rayos · P panel · Esc salir")
 
 # Tecla -> comando de la fachada. Un frontend nuevo puede copiar esta tabla tal cual.
 COMANDOS: Dict[int, Callable[[Simulacion], Any]] = {
@@ -82,11 +83,14 @@ class Visor:
         self.fuente = pygame.font.Font(None, 19)
         self.fuente_grande = pygame.font.Font(None, 34)
         self.rect_hud = pygame.Rect(0, 0, ancho, ALTO_HUD)
-        self.rect_mapa = pygame.Rect(0, ALTO_HUD, ancho, alto - ALTO_HUD - ALTO_CONSOLA)
         self.rect_consola = pygame.Rect(0, alto - ALTO_CONSOLA, ancho, ALTO_CONSOLA)
-        self.cielo = Cielo(self.rect_mapa)
+        self.fuente_titulo = pygame.font.Font(None, 21)
+        self.fuente_titulo.set_bold(True)
+        self.panel = Panel(rect_panel(ancho, ALTO_HUD, alto - ALTO_HUD - ALTO_CONSOLA), self.fuente, self.fuente_titulo)
+        self.mostrar_panel = True
         self._t_real = 0.0                       # reloj de animaciones puramente visuales (estrellas, aspas)
         self._vista: Optional[Vista] = None
+        self._acomodar()
         self._version_vista: Tuple[int, int] = (-1, -1)
 
         self.indice_velocidad = min(range(len(VELOCIDADES)), key=lambda i: abs(VELOCIDADES[i] - velocidad))
@@ -99,6 +103,14 @@ class Visor:
         self._puntos: List[Tuple[Tuple[int, int], Mapping[str, Any]]] = []   # bolitas del último fotograma
         self.fijado: Optional[Tuple[List[str], Tuple[int, int], Tuple[Any, ...]]] = None   # (texto, posición, clave)
         self.ultima: Optional[Dict[str, Any]] = None                         # última instantánea dibujada
+
+    def _acomodar(self) -> None:
+        """Reparte el ancho entre mapa y panel lateral (tecla P) y fuerza a recalcular la vista y el cielo."""
+        ancho, alto = self.pantalla.get_size()
+        ancho_mapa = ancho - (self.panel.rect.width if self.mostrar_panel else 0)
+        self.rect_mapa = pygame.Rect(0, ALTO_HUD, ancho_mapa, alto - ALTO_HUD - ALTO_CONSOLA)
+        self.cielo = Cielo(self.rect_mapa)
+        self._vista = None
 
     @property
     def velocidad(self) -> float:
@@ -128,6 +140,9 @@ class Visor:
                 self.sim.avanzar_subtick()
             elif ev.key == pygame.K_b:
                 self.mostrar_rayos = not self.mostrar_rayos
+            elif ev.key == pygame.K_p:
+                self.mostrar_panel = not self.mostrar_panel
+                self._acomodar()
             elif ev.key in COMANDOS:
                 try:
                     COMANDOS[ev.key](self.sim)
@@ -191,6 +206,8 @@ class Visor:
         if self.mostrar_rayos:
             self._puntos = dibujar_rayos(self.pantalla, posiciones, snap["mensajes"],
                                          resaltado=self.fijado[2] if self.fijado else None)
+        if self.mostrar_panel:
+            self.panel.dibujar(self.pantalla, snap)
         dibujar_hud(self.pantalla, self.fuente, self.fuente_grande, self.rect_hud, snap, self.velocidad, self.pausado,
                     self.segundos_por_paso / self.velocidad)
         lineas = [(l["cuando"], l["texto"], tuple(l["color"])) for l in snap["log"]]

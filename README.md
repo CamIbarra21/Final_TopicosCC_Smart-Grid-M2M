@@ -71,7 +71,7 @@ Controles:
 | `D` | γ del MDP: 0,5 → 0,9 → 0,99 | | `G` | entra un generador nuevo |
 | ratón / clic en bolita | información del mensaje | | `V` | un VE más en la flota |
 | `B` | mostrar/ocultar mensajes | | `R` | reiniciar (misma semilla) |
-| `Esc` / `Q` | salir | | | |
+| `P` | mostrar/ocultar el panel lateral (resultados, creencia E3, comparación) | | `Esc` / `Q` | salir |
 Sin pantalla (capturas y pruebas): `python -m graphics.visor --dummy --saltar-pasos 54 --max-frames 5 --captura f.png`.
 
 ## Frontend (diseño visual)
