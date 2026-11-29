@@ -98,3 +98,37 @@ def dibujar_tooltip(pantalla: pygame.Surface, fuente: pygame.font.Font, lineas: 
         pantalla.blit(img, (caja.x + 10, caja.y + 7 + 16 * i))
     if fijo:
         texto(pantalla, fuente, "(clic en un espacio vacío para cerrar)", (caja.x + 10, caja.bottom + 3), GRIS)
+
+
+# --- avisos de comandos (para que el público vea qué hizo el presentador) -----------------------------
+DURACION_AVISO = 3.0          # segundos reales en pantalla
+TITULOS_AVISO: Dict[str, Tuple[str, Tuple[int, int, int]]] = {
+    "estrategia": ("ESTRATEGIA", AZUL), "gamma": ("FACTOR DE DESCUENTO γ", AMARILLO),
+    "nube": ("NUBE", (190, 200, 215)), "trafico": ("PICO DE TRÁFICO", (200, 160, 235)),
+    "falla": ("FALLA DE GENERADOR", ROJO), "ruido": ("MÁS RUIDO EN SENSORES", AMARILLO),
+    "generador": ("ENTRA UN AGENTE NUEVO", VERDE), "vehiculo": ("NUEVO VEHÍCULO", (200, 160, 235)),
+    "reinicio": ("REINICIO", CELESTE), "error": ("NO SE PUDO", ROJO),
+}
+
+
+def dibujar_aviso(pantalla: pygame.Surface, fuente: pygame.font.Font, fuente_grande: pygame.font.Font,
+                  rect: pygame.Rect, tipo: str, detalle: str, edad: float) -> None:
+    """Cartel arriba del mapa que entra, se queda y se desvanece en `DURACION_AVISO` segundos."""
+    if edad >= DURACION_AVISO:
+        return
+    alfa = min(1.0, edad / 0.2, (DURACION_AVISO - edad) / 0.6)
+    titulo, color = TITULOS_AVISO.get(tipo, (tipo.upper(), BLANCO))
+    img_t = fuente_grande.render(titulo, True, color)
+    img_d = fuente.render(detalle, True, BLANCO)
+    ancho = max(img_t.get_width(), img_d.get_width()) + 40
+    alto = img_t.get_height() + img_d.get_height() + 18
+    capa = pygame.Surface((ancho, alto), pygame.SRCALPHA)
+    pygame.draw.rect(capa, (14, 18, 28, 225), capa.get_rect(), border_radius=10)
+    pygame.draw.rect(capa, (*color, 255), capa.get_rect(), 2, border_radius=10)
+    pygame.draw.rect(capa, (*color, 255), (0, 10, 5, alto - 20), border_radius=2)
+    capa.blit(img_t, img_t.get_rect(midtop=(ancho // 2, 7)))
+    capa.blit(img_d, img_d.get_rect(midtop=(ancho // 2, 11 + img_t.get_height())))
+    capa.set_alpha(int(255 * max(0.0, alfa)))
+    deslizar = int(12 * (1.0 - min(1.0, edad / 0.2)))          # entra bajando un poco
+    # arriba a la izquierda, bajo la leyenda: es la zona del mapa sin nodos (el centro tiene la red externa)
+    pantalla.blit(capa, (rect.x + 12, rect.y + 52 - deslizar))

@@ -178,7 +178,7 @@ class Panel:
             ens = t["ens_fin"] - t["ens_ini"]
             actual = t is self.tramos[-1]
             if actual:                                          # el tramo vigente va resaltado
-                pygame.draw.rect(pantalla, (36, 62, 96), (self.rect.x + 10, y - 2, self.rect.width - 20, 17),
+                pygame.draw.rect(pantalla, (36, 62, 96), (self.rect.x + 10, y - 1, self.rect.width - 20, 18),
                                  border_radius=3)
             texto(pantalla, self.fuente, t["etiqueta"], (self.rect.x + 14, y), BLANCO if actual else GRIS)
             for x, s, col in ((self.rect.right - 92, f"{costo:.2f}", AMARILLO),

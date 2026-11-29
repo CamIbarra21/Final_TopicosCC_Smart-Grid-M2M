@@ -25,8 +25,9 @@ from core.config import RUTA_DEFAULT, cargar_config
 from graphics.ambiente import Cielo, dibujar_nubes
 from graphics.escena import (FONDO, ORDEN_MODOS, Vista, clave_mensaje, dibujar_aviso_apagon, dibujar_halos_apagon, dibujar_leyenda,
                              dibujar_marcas_apagon, dibujar_nodos, dibujar_rayos, dibujar_red)
+from graphics.fuentes import fuente
 from graphics.panel import Panel, rect_panel
-from graphics.hud import dibujar_boton, dibujar_consola, dibujar_hud, dibujar_tooltip
+from graphics.hud import dibujar_aviso, dibujar_boton, dibujar_consola, dibujar_hud, dibujar_tooltip
 from sim.simulacion import Simulacion
 
 VELOCIDADES: List[float] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
@@ -37,6 +38,13 @@ ALTO_HUD, ALTO_CONSOLA = 84, 96
 ANCHO_DEFECTO, ALTO_DEFECTO, ANCHO_MIN = 1280, 700, 1180   # por debajo de ANCHO_MIN el HUD no cabe
 AYUDA = ("Espacio pausa · Arr/Abj velocidad · Der sub-tick · 1/2/3 estrategia · D γ · N nube · T tráfico · F falla · "
          "O ruido · G generador · V VE · R reinicio · B mensajes · P panel · Esc salir")
+
+# Tecla -> tipo de aviso que se muestra al aplicar el comando (ver hud.TITULOS_AVISO)
+TIPO_AVISO: Dict[int, str] = {
+    pygame.K_1: "estrategia", pygame.K_2: "estrategia", pygame.K_3: "estrategia", pygame.K_d: "gamma",
+    pygame.K_n: "nube", pygame.K_t: "trafico", pygame.K_f: "falla", pygame.K_o: "ruido", pygame.K_g: "generador",
+    pygame.K_v: "vehiculo", pygame.K_r: "reinicio",
+}
 
 # Tecla -> comando de la fachada. Un frontend nuevo puede copiar esta tabla tal cual.
 COMANDOS: Dict[int, Callable[[Simulacion], Any]] = {
@@ -80,14 +88,14 @@ class Visor:
         ancho, alto = tamano_ventana(ancho, alto)
         self.pantalla = pygame.display.set_mode((ancho, alto))
         pygame.display.set_caption("Smart Grid M2M — microrred")
-        self.fuente = pygame.font.Font(None, 19)
-        self.fuente_grande = pygame.font.Font(None, 34)
+        self.fuente = fuente(19)
+        self.fuente_grande = fuente(34, negrita=True)
         self.rect_hud = pygame.Rect(0, 0, ancho, ALTO_HUD)
         self.rect_consola = pygame.Rect(0, alto - ALTO_CONSOLA, ancho, ALTO_CONSOLA)
-        self.fuente_titulo = pygame.font.Font(None, 21)
-        self.fuente_titulo.set_bold(True)
+        self.fuente_titulo = fuente(20, negrita=True)
         self.panel = Panel(rect_panel(ancho, ALTO_HUD, alto - ALTO_HUD - ALTO_CONSOLA), self.fuente, self.fuente_titulo)
         self.mostrar_panel = True
+        self.aviso: Optional[Tuple[str, str, float]] = None        # (tipo, texto, instante en t_real)
         self._t_real = 0.0                       # reloj de animaciones puramente visuales (estrellas, aspas)
         self._vista: Optional[Vista] = None
         self._acomodar()
@@ -151,9 +159,11 @@ class Visor:
                 self._acomodar()
             elif ev.key in COMANDOS:
                 try:
-                    COMANDOS[ev.key](self.sim)
+                    texto_aviso = COMANDOS[ev.key](self.sim)
+                    self.aviso = (TIPO_AVISO.get(ev.key, "comando"), str(texto_aviso or ""), self._t_real)
                 except ValueError as e:                    # p. ej. todos los generadores ya en falla
                     self.sim.sistema.plataforma.log(f"No se pudo: {e}", (255, 95, 95))
+                    self.aviso = ("error", str(e), self._t_real)
                 if ev.key == pygame.K_r:
                     self.fijado = None
         elif ev.type == pygame.MOUSEMOTION:
@@ -222,6 +232,10 @@ class Visor:
         dibujar_boton(self.pantalla, self.fuente, self.rect_boton, self.pausado, encima)
         dibujar_leyenda(self.pantalla, self.fuente, (self.rect_mapa.x + 12, self.rect_mapa.y + 8), self.modo_mensajes)
         dibujar_aviso_apagon(self.pantalla, self.fuente, self.rect_mapa, apagon, self._t_real)
+        if self.aviso is not None:
+            tipo, detalle, desde = self.aviso
+            dibujar_aviso(self.pantalla, self.fuente, self.fuente_grande, self.rect_mapa, tipo, detalle,
+                          self._t_real - desde)
         if self.fijado is not None:
             dibujar_tooltip(self.pantalla, self.fuente, self.fijado[0], self.fijado[1], fijo=True)
         elif self.pos_raton is not None and (hit := self.bolita_en(self.pos_raton)) is not None:
