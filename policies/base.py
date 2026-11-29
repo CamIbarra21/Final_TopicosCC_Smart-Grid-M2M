@@ -33,6 +33,9 @@ class DecisionBateria:
     modo: str                # "vender" | "comprar" | "mantener"
     kwh: float = 0.0
     precio: float = 0.0      # vender: precio MÍNIMO; comprar: precio MÁXIMO (S/kWh)
+    # Q(s, a) del estado actual para (mantener, cargar, descargar). Solo lo llena el MDP (E2); es para mostrar
+    # en pantalla por qué eligió esa acción, no lo usa nadie para decidir.
+    valores: Tuple[float, ...] = ()
 
 
 class PoliticaBateria(Protocol):

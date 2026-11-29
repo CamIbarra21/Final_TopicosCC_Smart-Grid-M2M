@@ -98,6 +98,7 @@ class CompradorCN:
         self.subasta: Optional[Dict[str, Any]] = None
         self._cerradas: Set[str] = set()
         self.ultima: Optional[Adjudicacion] = None   # resultado de la subasta de este paso
+        self._ultima_cerrada: Optional[Dict[str, Any]] = None   # pedido + ofertas + resultado, solo para mostrar
 
     def abrir(self, kwh: float, precio_max: float) -> bool:
         """Sub-tick 0: envía el CFP a los vendedores del DF (excepto uno mismo)."""
@@ -158,7 +159,41 @@ class CompradorCN:
             m.add_receiver(AID(p.vendedor))
             ag.send(m)
         self.ultima = adj
+        self._ultima_cerrada = {"conversacion": s["cid"], "paso": r.paso, "kwh": s["kwh"], "precio_max": s["precio_max"],
+                                "propuestas": list(s["propuestas"]), "adjudicacion": adj}
         ag.al_adjudicar(adj)
+
+    def resumen(self) -> Optional[Dict[str, Any]]:
+        """Lectura para el render: la subasta abierta o, si no hay, la última cerrada (pedido, ofertas y resultado).
+
+        Cada oferta trae `resultado`: "aceptada" (con los kWh y el precio que se pagan), "rechazada" (otra fue más
+        barata y ya se cubrió el pedido), "sobre el tope" (precio > precio_max) o "pendiente" (subasta abierta).
+        """
+        if self.subasta is not None:
+            s = self.subasta
+            return {"estado": "abierta", "conversacion": s["cid"], "paso": self.agente.platform.reloj.paso,
+                    "kwh": s["kwh"], "precio_max": s["precio_max"], "modo": self.modo,
+                    "propuestas": [{"vendedor": p.vendedor, "kwh": p.kwh, "precio": p.precio, "resultado": "pendiente"}
+                                   for p in sorted(s["propuestas"], key=lambda p: (p.precio, -p.kwh, p.vendedor))]}
+        c = self._ultima_cerrada
+        if c is None:
+            return None
+        adj: Adjudicacion = c["adjudicacion"]
+        ganadas = {a.vendedor: a for a in adj.aceptadas}
+        filas = []
+        for p in sorted(c["propuestas"], key=lambda p: (p.precio, -p.kwh, p.vendedor)):
+            fila = {"vendedor": p.vendedor, "kwh": p.kwh, "precio": p.precio}
+            if p.vendedor in ganadas:
+                a = ganadas[p.vendedor]
+                fila.update(resultado="aceptada", kwh_adjudicados=a.kwh, precio_pago=a.precio_pago)
+            elif p.precio > c["precio_max"] + EPS:
+                fila["resultado"] = "sobre el tope"
+            else:
+                fila["resultado"] = "rechazada"
+            filas.append(fila)
+        return {"estado": "cerrada", "conversacion": c["conversacion"], "paso": c["paso"], "kwh": c["kwh"],
+                "precio_max": c["precio_max"], "modo": self.modo, "propuestas": filas,
+                "kwh_adjudicados": adj.kwh_total}
 
 
 class VendedorCN:

@@ -69,6 +69,7 @@ Controles:
 | `→` o `S` (en pausa) | un sub-tick | | `F` | falla de un generador |
 | `1` / `2` / `3` | estrategia E1 · E2+E1 · E2+E3 | | `O` | más ruido en los sensores |
 | `D` | γ del MDP: 0,5 → 0,9 → 0,99 | | `G` | entra un generador nuevo |
+| ratón sobre un nodo / clic en un comprador | estado y decisión del agente / tablero de su subasta |
 | ratón / clic en bolita | información del mensaje | | `V` | un VE más en la flota |
 | `B` | mensajes: solo la subasta → todos → ocultos | | `R` | reiniciar (misma semilla) |
 | `P` | mostrar/ocultar el panel lateral (resultados, creencia E3, comparación) | | `Esc` / `Q` | salir |

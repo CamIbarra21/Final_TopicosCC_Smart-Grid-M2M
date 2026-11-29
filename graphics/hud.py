@@ -87,7 +87,8 @@ def dibujar_tooltip(pantalla: pygame.Surface, fuente: pygame.font.Font, lineas: 
         return
     imgs = [fuente.render(l, True, BLANCO if i else AMARILLO) for i, l in enumerate(lineas)]
     ancho = max(i.get_width() for i in imgs) + 20
-    alto = 16 * len(imgs) + 14
+    paso_l = max(16, fuente.get_linesize())
+    alto = paso_l * len(imgs) + 14
     sw, sh = pantalla.get_size()
     x = min(pos[0] + 16, sw - ancho - 4)
     y = min(pos[1] + 16, sh - alto - 4)
@@ -95,7 +96,7 @@ def dibujar_tooltip(pantalla: pygame.Surface, fuente: pygame.font.Font, lineas: 
     pygame.draw.rect(pantalla, (10, 14, 22), caja, border_radius=6)
     pygame.draw.rect(pantalla, AMARILLO if fijo else GRIS, caja, 2 if fijo else 1, border_radius=6)
     for i, img in enumerate(imgs):
-        pantalla.blit(img, (caja.x + 10, caja.y + 7 + 16 * i))
+        pantalla.blit(img, (caja.x + 10, caja.y + 7 + paso_l * i))
     if fijo:
         texto(pantalla, fuente, "(clic en un espacio vacío para cerrar)", (caja.x + 10, caja.bottom + 3), GRIS)
 

@@ -266,3 +266,35 @@ def test_un_comando_invalido_no_rompe_el_visor(visor):
         tecla(visor, pygame.K_f)
     visor.dibujar()
     assert any("No se pudo" in l["texto"] for l in visor.ultima["log"])
+
+
+# --- inspección de nodos y tablero de la subasta -------------------------------------------------------------
+def test_todos_los_nodos_tienen_descripcion_con_e2_y_e3():
+    from graphics.inspector import describir_nodo
+    s = Simulacion(cargar_config(ESCENARIO), politica_bateria="E2", politica_flota="E3")
+    s.avanzar_pasos(54)
+    snap = s.instantanea()
+    nombres = [n["nombre"] for n in snap["red"]["nodos"]] + [a["nombre"] for a in snap["agentes"]]
+    for n in nombres:
+        lineas = describir_nodo(n, snap)
+        assert lineas and all(isinstance(t, str) for t, _ in lineas)
+    bat = describir_nodo("Bat_1", snap)
+    assert any("Q(s,a)" in t for t, _ in bat)          # con E2 se ve por qué el MDP eligió esa acción
+
+
+def test_clic_en_un_comprador_muestra_su_subasta_y_clic_vacio_la_cierra():
+    v = visor_con_bolitas()
+    clic(v, v._posiciones["Ciudad"])
+    assert v.subasta_fijada == "Ciudad" and v.fijado is None
+    v.manejar_evento(pygame.event.Event(pygame.MOUSEMOTION, pos=v._posiciones["Bat_1"], rel=(0, 0), buttons=(0, 0, 0)))
+    v.dibujar()                                        # tablero + tooltip del nodo, sin errores
+    clic(v, (5, 5))
+    assert v.subasta_fijada is None
+    pygame.quit()
+
+
+def test_clic_en_un_vendedor_no_abre_tablero():
+    v = visor_con_bolitas()
+    clic(v, v._posiciones["Gen_Solar_1"])
+    assert v.subasta_fijada is None
+    pygame.quit()

@@ -26,6 +26,7 @@ from graphics.ambiente import Cielo, dibujar_nubes
 from graphics.escena import (FONDO, ORDEN_MODOS, Vista, clave_mensaje, dibujar_aviso_apagon, dibujar_halos_apagon, dibujar_leyenda,
                              dibujar_marcas_apagon, dibujar_nodos, dibujar_rayos, dibujar_red)
 from graphics.fuentes import fuente
+from graphics.inspector import RADIO_NODO, describir_nodo, dibujar_info_nodo, dibujar_tablero_subasta, nodo_en
 from graphics.panel import Panel, rect_panel
 from graphics.hud import dibujar_aviso, dibujar_boton, dibujar_consola, dibujar_hud, dibujar_tooltip
 from sim.simulacion import Simulacion
@@ -111,6 +112,8 @@ class Visor:
         self._puntos: List[Tuple[Tuple[int, int], Mapping[str, Any]]] = []   # bolitas del último fotograma
         self.fijado: Optional[Tuple[List[str], Tuple[int, int], Tuple[Any, ...]]] = None   # (texto, posición, clave)
         self.ultima: Optional[Dict[str, Any]] = None                         # última instantánea dibujada
+        self._posiciones: Dict[str, Tuple[int, int]] = {}                    # nodos del último fotograma
+        self.subasta_fijada: Optional[str] = None                            # comprador cuyo tablero se muestra
 
     def _acomodar(self) -> None:
         """Reparte el ancho entre mapa y panel lateral (tecla P) y fuerza a recalcular la vista y el cielo."""
@@ -166,6 +169,7 @@ class Visor:
                     self.aviso = ("error", str(e), self._t_real)
                 if ev.key == pygame.K_r:
                     self.fijado = None
+                    self.subasta_fijada = None
         elif ev.type == pygame.MOUSEMOTION:
             self.pos_raton = ev.pos
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
@@ -173,12 +177,28 @@ class Visor:
             if self.rect_boton.collidepoint(ev.pos):
                 self.pausado = not self.pausado
             else:
-                hit = self.bolita_en(ev.pos)
-                if hit is None:
-                    self.fijado = None                       # clic en vacío: cierra el cuadro fijado
+                nodo = self.nodo_apuntado(ev.pos)
+                hit = None if nodo else self.bolita_en(ev.pos)
+                if nodo is not None and self._es_comprador(nodo):
+                    self.subasta_fijada = nodo               # tablero de su subasta (se actualiza en vivo)
+                    self.fijado = None
+                elif hit is None:
+                    self.fijado = None                       # clic en vacío: cierra el cuadro fijado y el tablero
+                    self.subasta_fijada = None
                 else:
                     self.pausado = True                      # congela para poder leer con calma
                     self.fijado = (list(hit[1]["descripcion"]), hit[0], clave_mensaje(hit[1]))
+
+    def nodo_apuntado(self, pos: Tuple[int, int], radio: int = 16) -> Optional[str]:
+        """Nodo bajo el puntero. Radio chico: cerca del nodo nacen y mueren bolitas, y el nodo tiene prioridad."""
+        nombre = nodo_en(pos, self._posiciones)
+        if nombre is None:
+            return None
+        x, y = self._posiciones[nombre]
+        return nombre if (x - pos[0]) ** 2 + (y - pos[1]) ** 2 <= radio ** 2 else None
+
+    def _es_comprador(self, nombre: str) -> bool:
+        return self.ultima is not None and any(a["nombre"] == nombre and "subasta" in a for a in self.ultima["agentes"])
 
     def bolita_en(self, pos: Tuple[int, int]) -> Optional[Tuple[Tuple[int, int], Mapping[str, Any]]]:
         """La bolita más cercana al puntero (dentro de RADIO_CLIC), o None. Usa las del último fotograma."""
@@ -218,6 +238,7 @@ class Visor:
         posiciones = dibujar_nodos(self.pantalla, self.fuente, vista, snap["red"], snap["agentes"], hora=hora,
                                    t_real=self._t_real, sin_luz=list(apagon["ens_por_nodo"]))
         dibujar_marcas_apagon(self.pantalla, self.fuente, posiciones, apagon)
+        self._posiciones = posiciones
         self._puntos = []
         if self.mostrar_rayos:
             self._puntos = dibujar_rayos(self.pantalla, posiciones, snap["mensajes"], self.modo_mensajes,
@@ -236,8 +257,17 @@ class Visor:
             tipo, detalle, desde = self.aviso
             dibujar_aviso(self.pantalla, self.fuente, self.fuente_grande, self.rect_mapa, tipo, detalle,
                           self._t_real - desde)
+        if self.subasta_fijada is not None and self.subasta_fijada in posiciones:
+            dibujar_tablero_subasta(self.pantalla, self.fuente, self.fuente_titulo, self.subasta_fijada, snap,
+                                    posiciones[self.subasta_fijada], self.rect_mapa)
+        nodo = None
+        if self.pos_raton is not None and self.rect_mapa.collidepoint(self.pos_raton):
+            nodo = self.nodo_apuntado(self.pos_raton) or (
+                None if self.bolita_en(self.pos_raton) else self.nodo_apuntado(self.pos_raton, RADIO_NODO))
         if self.fijado is not None:
             dibujar_tooltip(self.pantalla, self.fuente, self.fijado[0], self.fijado[1], fijo=True)
+        elif nodo is not None:
+            dibujar_info_nodo(self.pantalla, self.fuente, describir_nodo(nodo, snap), self.pos_raton)
         elif self.pos_raton is not None and (hit := self.bolita_en(self.pos_raton)) is not None:
             lineas_tt = list(hit[1]["descripcion"])
             cerca = sum(1 for q, _ in self._puntos if (q[0] - hit[0][0]) ** 2 + (q[1] - hit[0][1]) ** 2 <= RADIO_CLIC ** 2)

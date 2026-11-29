@@ -143,10 +143,16 @@ Todos tienen `nombre`, `rol`, `x`, `y`. Según `rol`:
 | `rol` | Campos | Cómo leerlos |
 |---|---|---|
 | `generador` | `tipo` (`solar`/`eolico`), `disponible`, `produccion_kw`, `potencia_kw`, `oferta_kwh` | `produccion_kw / potencia_kw` = cuánto rinde; `disponible=false` = en falla |
-| `bateria` | `soc` (0–1), `soc_min`, `soc_max`, `capacidad_kwh`, `modo` (`vender`/`comprar`/`mantener`), `kwh`, `precio`, `ciclos_equivalentes` | `modo` es lo que decidió su política este paso; `kwh` y `precio` su oferta/pedido |
+| `bateria` | `soc` (0–1), `soc_min`, `soc_max`, `capacidad_kwh`, `modo` (`vender`/`comprar`/`mantener`), `kwh`, `precio`, `ciclos_equivalentes`, `q_valores` | `modo` es lo que decidió su política este paso; `kwh` y `precio` su oferta/pedido. `q_valores` = Q(s,a) del estado actual para (mantener, cargar, descargar), solo con E2 (lista vacía con E1) |
 | `estacion` | `cola`, `cargando`, `puertos`, `max_cola`, `kw_por_puerto`, `stock_kwh`, `atendidos`, `kwh_entregados` | ocupación = (cargando + cola) / max_cola |
 | `ciudad` | `carga_kw` | demanda base (no negocia precio) |
 | `flota` | `vehiculos` (`{estado: n}`), `detalle_vehiculos` (lista de `{id, soc, estado, estacion}`), `llegadas`, `atendidos`, `perdidos`, `creencias`, `entropia_media` | ver abajo |
+
+**Compradores (batería, estación, ciudad).** Traen además `subasta`: su subasta Contract-Net abierta o, si no hay, la
+última cerrada (`null` si nunca abrió una). Campos: `estado` (`abierta`/`cerrada`), `conversacion`, `paso`, `kwh` (pedido),
+`precio_max`, `modo` (`first_price`/`vickrey`), `kwh_adjudicados` (solo cerrada) y `propuestas` en orden de mérito:
+`{vendedor, kwh, precio, resultado}` con `resultado` ∈ `aceptada` (más `kwh_adjudicados` y `precio_pago`), `rechazada`,
+`sobre el tope` o `pendiente`. Los vendedores puros (generadores) y las flotas no tienen `subasta`.
 
 **Flotas.** No están en la red (tienen su propia posición). Cada VE está `libre`, `buscando` (pidió turno), `en_cola`
 (en una estación, ver `estacion`) o `esperando` (todas lo rechazaron; reintenta). Con E3, `creencias` es
