@@ -7,6 +7,12 @@ vehículos eléctricos negocian energía con subastas FIPA-Contract-Net y decide
 > Estado: lógica completa (agentes, subasta Contract-Net, E1 reactiva, E2 MDP, E3 POMDP, experimentos) y **fachada para el
 > frontend** (`sim/simulacion.py`). Pendiente: diseño visual final y demo. Mapa del sistema: `docs/arquitectura.md`.
 
+## Integrantes
+
+1. Camila Ibarra
+2. Sofia Miranda
+3. Lizbeth Olivera
+   
 ## Instalación
 
 ```bash
