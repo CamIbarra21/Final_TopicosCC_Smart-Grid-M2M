@@ -111,8 +111,13 @@ def test_no_se_dan_mas_subticks_por_fotograma_que_el_maximo(visor):
 
 
 def test_teclas_de_salida_y_rayos(visor):
+    assert visor.modo_mensajes == "subasta" and visor.mostrar_rayos
     tecla(visor, pygame.K_b)
-    assert not visor.mostrar_rayos
+    assert visor.modo_mensajes == "todos" and visor.mostrar_rayos
+    tecla(visor, pygame.K_b)
+    assert visor.modo_mensajes == "ninguno" and not visor.mostrar_rayos
+    tecla(visor, pygame.K_b)
+    assert visor.modo_mensajes == "subasta"
     tecla(visor, pygame.K_ESCAPE)
     assert visor.salir
 
@@ -215,6 +220,18 @@ def test_pasar_el_raton_sobre_una_bolita_la_detecta_y_fuera_no():
     v.manejar_evento(pygame.event.Event(pygame.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
     v.dibujar()                                        # con tooltip de hover, sin errores
     assert v.fijado is None and not v.pausado          # el hover no pausa ni fija
+    pygame.quit()
+
+
+def test_el_modo_subasta_oculta_consultas_y_rechazos():
+    v = visor_con_bolitas()
+    assert {m["tipo"] for _, m in v._puntos} <= {"CFP", "PROPOSE", "ACCEPT_PROPOSAL", "FAILURE"}
+    tecla(v, pygame.K_b)                               # todos
+    v.dibujar()
+    assert len(v._puntos) >= 1
+    tecla(v, pygame.K_b)                               # ocultos
+    v.dibujar()
+    assert v._puntos == []
     pygame.quit()
 
 
